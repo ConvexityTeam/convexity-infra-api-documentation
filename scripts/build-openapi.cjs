@@ -1,0 +1,910 @@
+#!/usr/bin/env node
+/**
+ * Build openapi.json from the Postman collection in docs/.
+ *
+ * The Postman collection is the source of truth for paths, methods, request
+ * bodies, and example responses. This script normalizes Postman variables and
+ * literal ids into OpenAPI path templates, merges duplicate operations, and
+ * enriches each operation with curated schema/param/description metadata defined
+ * in OVERRIDES below. Re-run after the collection changes:  npm run build:openapi
+ */
+const fs = require('fs');
+const path = require('path');
+
+const COLLECTION = path.join(__dirname, '..', 'docs', 'Infra Endpoints.postman_collection.json');
+const OUT = path.join(__dirname, '..', 'openapi.json');
+
+const SERVER = 'https://api.withconvexity.com';
+
+const CODE_TEXT = {
+  200: 'OK', 201: 'Created', 202: 'Accepted',
+  400: 'Bad request', 401: 'Unauthorized', 402: 'Payment required',
+  403: 'Forbidden', 404: 'Not found', 422: 'Unprocessable entity',
+  429: 'Too many requests', 503: 'Service unavailable',
+};
+
+const CHAIN_TYPE = { type: 'string', enum: ['EVM', 'SOLANA'] };
+const NETWORKS = ['ATC', 'BSC', 'ETH', 'BASE', 'POL', 'SOL', 'LISK'];
+
+// Required on value-moving wallet operations (transfer, sign) to make retries safe.
+const IDEMPOTENCY_KEY = {
+  name: 'Idempotency-Key',
+  in: 'header',
+  required: true,
+  schema: { type: 'string' },
+  example: '0c1d2e3f-4a5b-6c7d-8e9f-001122334455',
+  description:
+    'Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency).',
+};
+
+// ---------------------------------------------------------------------------
+// Curated metadata, keyed by "METHOD <normalized-path>".
+// ---------------------------------------------------------------------------
+const OVERRIDES = {
+  'POST /v1/oauth/token': {
+    tag: 'Auth-Edge',
+    operationId: 'generateToken',
+    summary: 'Generate token',
+    description: 'Exchange a project API key for a short-lived OAuth 2.0 bearer token using the `client_credentials` grant. No `Authorization` header is required; supply the API key as `client_secret` in the request body.',
+    security: [{}],
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['grant_type', 'client_secret'],
+        properties: {
+          grant_type: { type: 'string', enum: ['client_credentials'], description: 'Must be `client_credentials`.' },
+          client_secret: { type: 'string', description: 'Project API key.' },
+          scope: { type: 'string', description: 'Space-separated scopes (max 500 chars). Omit for full access.' },
+        },
+      },
+    },
+    addResponses: {
+      400: { example: { error: 'invalid_request', error_description: 'grant_type must be client_credentials' } },
+      401: { example: { error: 'invalid_client', error_description: 'Missing API key. Supply client_secret in the body.' } },
+      403: { example: { error: 'unauthorized_client', error_description: 'This key is not permitted to request the token.' } },
+      503: { example: { error: 'temporarily_unavailable', error_description: 'The signing service is temporarily unavailable.' } },
+    },
+  },
+
+  'GET /v1/payments/': {
+    tag: 'Payments',
+    operationId: 'listPayments',
+    summary: 'List project payments',
+    description: 'Returns a paginated list of payments for the calling project, newest first.',
+    params: [
+      { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: 'Page number.' },
+      { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Items per page (max 100).' },
+      { name: 'purpose', in: 'query', schema: { type: 'string', enum: ['SUBSCRIPTION', 'WALLET_TOPUP'] }, description: 'Filter by payment purpose.' },
+      { name: 'status', in: 'query', schema: { type: 'string', enum: ['PENDING', 'SUCCESS', 'FAILED', 'REFUNDED'] }, description: 'Filter by payment status.' },
+      { name: 'subscriptionId', in: 'query', schema: { type: 'string' }, description: 'Filter by subscription id.' },
+    ],
+  },
+  'GET /v1/payments/subscription/{subscriptionId}': {
+    tag: 'Payments',
+    operationId: 'listSubscriptionPayments',
+    summary: 'Get subscription payments',
+    description: 'Returns all payments tied to a single subscription (not paginated), newest first.',
+    params: [
+      { name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'The subscription id to fetch payments for.' },
+    ],
+  },
+  'POST /v1/payments/virtual-account': {
+    tag: 'Payments',
+    operationId: 'createVirtualAccount',
+    summary: 'Request virtual account',
+    description: 'Mints a one-time virtual bank account bound to a specific amount. On settlement the payment is credited to a wallet top-up or a subscription depending on `purpose`. The body is a discriminated union on `purpose`.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['purpose'],
+        properties: {
+          purpose: { type: 'string', enum: ['WALLET_TOPUP', 'SUBSCRIPTION'], description: 'Settlement target for the funded account.' },
+          amount: { type: 'number', description: 'Wallet top-up: positive amount in fiat major units. The account is bound to this exact amount.' },
+          planId: { type: 'integer', description: 'Subscription: positive plan id to subscribe to.' },
+          billingCycle: { type: 'string', enum: ['MONTHLY', 'YEARLY'], description: 'Subscription: defaults to `MONTHLY`.' },
+          subscriptionId: { type: 'string', description: 'Subscription: existing subscription to renew/charge.' },
+          description: { type: 'string', description: 'Free-text note (max 500 chars).' },
+        },
+      },
+    },
+  },
+
+  'GET /v1/products': {
+    tag: 'Products',
+    operationId: 'listProducts',
+    summary: 'List products',
+    description: 'Returns a paginated list of active products.',
+    params: [
+      { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: '1-based page number.' },
+      { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Page size (max 200).' },
+    ],
+  },
+  'GET /v1/products/{productId}': {
+    tag: 'Products',
+    operationId: 'getProduct',
+    summary: 'Get product by id',
+    description: 'Returns a single product by its numeric id.',
+    params: [
+      { name: 'productId', in: 'path', required: true, schema: { type: 'integer' }, description: 'Positive product id.' },
+    ],
+  },
+
+  'GET /v1/subscriptions/plans': {
+    tag: 'Subscriptions',
+    operationId: 'listPlans',
+    summary: 'List plans',
+    description: 'Returns all active plans, including their quotas and credit rates.',
+  },
+  'GET /v1/subscriptions': {
+    tag: 'Subscriptions',
+    operationId: 'listSubscriptions',
+    summary: 'List my subscriptions',
+    description: "Returns a paginated list of the calling project's subscriptions. Requires a token carrying project + business context.",
+    params: [
+      { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: '1-based page number.' },
+      { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Items per page (max 100).' },
+    ],
+  },
+  'GET /v1/subscriptions/{subscriptionId}': {
+    tag: 'Subscriptions',
+    operationId: 'getSubscription',
+    summary: 'Get my subscription',
+    description: 'Returns a single subscription owned by the calling project. Returns `404` if it does not exist or is not owned by your project.',
+    params: [
+      { name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' },
+    ],
+  },
+
+  'POST /v1/wallet/hd/generate': {
+    tag: 'Wallet',
+    operationId: 'generateWallets',
+    summary: 'Generate wallets',
+    description: 'Derives one or more new addresses on the business HD tree. Requires `wallet.hd.generate`.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['chainType'],
+        properties: {
+          chainType: CHAIN_TYPE,
+          purpose: { type: 'string', description: 'Logical tag for the addresses (e.g. `deposit`).' },
+        },
+      },
+    },
+  },
+  'GET /v1/wallet/hd/': {
+    tag: 'Wallet',
+    operationId: 'listWallets',
+    summary: 'List wallets',
+    description: 'Lists derived wallets for the business, with optional filters. Requires `wallet.hd.read`.',
+    params: [
+      { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Filter by chain.' },
+      { name: 'isActive', in: 'query', schema: { type: 'boolean' }, description: 'Filter by active state.' },
+      { name: 'limit', in: 'query', schema: { type: 'integer', default: 50 }, description: 'Page size.' },
+      { name: 'offset', in: 'query', schema: { type: 'integer', default: 0 }, description: 'Offset for pagination.' },
+    ],
+  },
+  'GET /v1/wallet/hd/count': {
+    tag: 'Wallet',
+    operationId: 'getWalletCount',
+    summary: 'Get wallet count',
+    description: 'Returns the number of derived wallets, optionally filtered by chain. Requires `wallet.hd.read`.',
+    params: [{ name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Filter by chain.' }],
+  },
+  'GET /v1/wallet/hd/enabled': {
+    tag: 'Wallet',
+    operationId: 'getHdEnabled',
+    summary: 'Check HD enabled',
+    description: 'Reports whether HD wallets are enabled for the business. Requires `wallet.hd.read`.',
+  },
+  'GET /v1/wallet/hd/address/{address}': {
+    tag: 'Wallet',
+    operationId: 'getWalletByAddress',
+    summary: 'Get wallet by address',
+    description: 'Fetches a single wallet by its on-chain address. Requires `wallet.hd.read`.',
+    params: [
+      { name: 'address', in: 'path', required: true, schema: { type: 'string' }, description: 'On-chain address.' },
+      { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Disambiguate the chain.' },
+    ],
+  },
+  'GET /v1/wallet/hd/address-index/{index}': {
+    tag: 'Wallet',
+    operationId: 'getWalletByAddressIndex',
+    summary: 'Get wallet by address index',
+    description: 'Fetches a wallet by its HD `addressIndex`. Requires `wallet.hd.read`.',
+    params: [
+      { name: 'index', in: 'path', required: true, schema: { type: 'integer' }, description: 'Non-negative address index.' },
+      { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Chain to resolve the index on.' },
+    ],
+  },
+  'POST /v1/wallet/hd/sign': {
+    tag: 'Wallet',
+    operationId: 'signTransaction',
+    summary: 'Sign transaction',
+    description: 'Signs (and, where applicable, sponsors and submits) a transaction from a derived wallet identified by `addressIndex`. Requires the `wallet.hd.sign` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
+    params: [IDEMPOTENCY_KEY],
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['chainType', 'addressIndex', 'transaction'],
+        properties: {
+          chainType: CHAIN_TYPE,
+          addressIndex: { type: 'integer', description: 'HD index of the signing wallet.' },
+          chainId: { type: 'integer', description: 'Target chain id (e.g. `8453`). Required for EVM.' },
+          network: { type: 'string', enum: ['MAINNET', 'TESTNET'] },
+          transaction: {
+            type: 'object',
+            required: ['to'],
+            properties: {
+              to: { type: 'string', description: 'Recipient address.' },
+              value: { type: 'string', description: 'Native value in smallest unit.' },
+              data: { type: 'string', description: 'Calldata (hex).' },
+            },
+          },
+        },
+      },
+    },
+  },
+  'POST /v1/wallet/hd/deactivate/{walletId}': {
+    tag: 'Wallet',
+    operationId: 'deactivateWallet',
+    summary: 'Deactivate wallet',
+    description: 'Deactivates a wallet so it is no longer used for new operations. Requires `wallet.hd.deactivate`.',
+    params: [{ name: 'walletId', in: 'path', required: true, schema: { type: 'string' }, description: 'Wallet id (UUID) to deactivate.' }],
+  },
+  'POST /v1/wallet/transaction/': {
+    tag: 'Wallet',
+    operationId: 'initiateTransfer',
+    summary: 'Initiate transfer',
+    description: 'Submits a token (or native) transfer from a derived wallet. On EVM testnets gas can be sponsored; on mainnet gas is debited from the business USD balance. Requires the `wallet.transfer.create` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
+    params: [IDEMPOTENCY_KEY],
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['fromAddress', 'toAddress', 'amount', 'chainType'],
+        properties: {
+          fromAddress: { type: 'integer', description: 'HD `addressIndex` of the sending wallet.' },
+          toAddress: { type: 'string', description: 'Recipient address.' },
+          amount: { type: 'string', description: "Amount in the token's smallest unit (e.g. `\"1000000\"`)." },
+          chainType: CHAIN_TYPE,
+          chainId: { type: 'integer', description: 'Target chain id. Use `84532` (Base Sepolia) for sponsored testnet transfers. Required for EVM.' },
+          tokenAddress: { type: 'string', description: 'ERC-20 token contract. Omit for a native transfer.' },
+        },
+      },
+    },
+  },
+  'GET /v1/wallet/transaction/history': {
+    tag: 'Wallet',
+    operationId: 'getTransactionHistory',
+    summary: 'Get transaction history',
+    description: "Returns a paginated history of the business's transactions. Requires `wallet.transfer.read`.",
+    params: [
+      { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Filter by chain.' },
+      { name: 'status', in: 'query', schema: { type: 'string' }, description: 'Filter by status (e.g. `COMPLETED`).' },
+      { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Page size.' },
+      { name: 'offset', in: 'query', schema: { type: 'integer', default: 0 }, description: 'Offset for pagination.' },
+    ],
+  },
+  'GET /v1/wallet/transaction/{transactionId}': {
+    tag: 'Wallet',
+    operationId: 'getTransaction',
+    summary: 'Get transaction by id',
+    description: 'Fetches a single transaction record. Requires `wallet.transfer.read`.',
+    params: [{ name: 'transactionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Transaction id.' }],
+  },
+  'GET /v1/wallet/balance/': {
+    tag: 'Wallet',
+    operationId: 'getBalance',
+    summary: 'Get balance',
+    description: "Returns the business's spendable USD balance (used to pay gas on mainnet transfers). Requires `wallet.balance.read`.",
+  },
+  'GET /v1/wallet/rpc/chains': {
+    tag: 'Wallet',
+    operationId: 'getSupportedChains',
+    summary: 'Get supported chains',
+    description: 'Lists the chains the platform can sign and broadcast on.',
+  },
+
+  'GET /v1/indexer/events': {
+    tag: 'Indexer',
+    operationId: 'listEventCatalog',
+    summary: 'List event catalog',
+    description: 'Returns the catalog of subscribable event keys. Requires `indexer.subscription.list`.',
+    params: [{ name: 'family', in: 'query', schema: { type: 'string', enum: ['EVM', 'SOL'] }, description: 'Filter by family. Omit for all families.' }],
+  },
+  'POST /v1/indexer/subscriptions': {
+    tag: 'Indexer',
+    operationId: 'createSubscription',
+    summary: 'Create subscription',
+    description: 'Creates a subscription that streams decoded events for a contract to your webhook. Requires the network\'s subscribe capability (e.g. `indexer.subscribe.evm`). The response includes `signingSecret` **only on creation** — store it securely.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['network', 'contractAddress', 'webhookUrl'],
+        properties: {
+          network: { type: 'string', enum: NETWORKS },
+          contractAddress: { type: 'string', description: 'Contract to watch (1–128 chars).' },
+          webhookUrl: { type: 'string', format: 'uri', description: 'HTTPS URL to deliver events to.' },
+          events: { type: 'array', items: { type: 'string' }, description: 'Catalog keys to subscribe to (each 1–64 chars).' },
+        },
+      },
+    },
+  },
+  'GET /v1/indexer/subscriptions': {
+    tag: 'Indexer',
+    operationId: 'listIndexerSubscriptions',
+    summary: 'List subscriptions',
+    description: "Lists the project's subscriptions. Requires `indexer.subscription.list`.",
+    params: [
+      { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: 'Page number.' },
+      { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Page size (max 200).' },
+    ],
+  },
+  'GET /v1/indexer/subscriptions/{subscriptionId}': {
+    tag: 'Indexer',
+    operationId: 'getIndexerSubscription',
+    summary: 'Get subscription',
+    description: 'Fetches one subscription. Requires `indexer.subscription.read`.',
+    params: [{ name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
+  },
+  'PATCH /v1/indexer/subscriptions/{subscriptionId}': {
+    tag: 'Indexer',
+    operationId: 'updateIndexerSubscription',
+    summary: 'Update subscription',
+    description: "Updates a subscription's webhook, events, or status. At least one field is required. Requires `indexer.subscription.update`.",
+    params: [{ name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
+    requestBody: {
+      schema: {
+        type: 'object',
+        minProperties: 1,
+        properties: {
+          webhookUrl: { type: 'string', format: 'uri', description: 'New HTTPS URL.' },
+          events: { type: 'array', items: { type: 'string' }, description: 'Replacement event keys (≥1).' },
+          status: { type: 'string', enum: ['active', 'paused'], description: 'Use Delete for removal.' },
+        },
+      },
+    },
+  },
+  'POST /v1/indexer/subscriptions/{subscriptionId}/rotate-secret': {
+    tag: 'Indexer',
+    operationId: 'rotateSigningSecret',
+    summary: 'Rotate signing secret',
+    description: 'Generates a new signing secret and invalidates the old one. Requires `indexer.subscription.rotate_secret`. The response includes the new `signingSecret` once.',
+    params: [{ name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
+  },
+  'DELETE /v1/indexer/subscriptions/{subscriptionId}': {
+    tag: 'Indexer',
+    operationId: 'deleteIndexerSubscription',
+    summary: 'Delete subscription',
+    description: 'Soft-deletes a subscription (sets `status` to `deleted`; deliveries stop). Requires `indexer.subscription.delete`.',
+    params: [{ name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
+  },
+  'GET /v1/indexer/logs': {
+    tag: 'Indexer',
+    operationId: 'listDeliveryLogs',
+    summary: 'List delivery logs',
+    description: 'Returns a paginated list of webhook delivery attempts. Requires `indexer.history.read`.',
+    params: [
+      { name: 'subscriptionId', in: 'query', schema: { type: 'string' }, description: 'Filter by subscription.' },
+      { name: 'status', in: 'query', schema: { type: 'string', enum: ['delivered', 'failed'] }, description: 'Filter by delivery status.' },
+      { name: 'eventType', in: 'query', schema: { type: 'string' }, description: 'Catalog key (e.g. `transfer`).' },
+      { name: 'network', in: 'query', schema: { type: 'string', enum: NETWORKS }, description: 'Filter by network.' },
+      { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: 'Page number.' },
+      { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Page size (max 200).' },
+    ],
+  },
+  'GET /v1/indexer/logs/{logId}': {
+    tag: 'Indexer',
+    operationId: 'getDeliveryLog',
+    summary: 'Get delivery log',
+    description: 'Fetches one delivery log. Requires `indexer.history.read`.',
+    params: [{ name: 'logId', in: 'path', required: true, schema: { type: 'string' }, description: 'Delivery log id.' }],
+  },
+  'POST /v1/indexer/logs/resend': {
+    tag: 'Indexer',
+    operationId: 'resendWebhooks',
+    summary: 'Resend webhooks',
+    description: 'Queues one or more delivery logs to be re-sent. Requires `indexer.webhook.replay`. Unknown ids are reported in `notFound` rather than failing the request.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['logIds'],
+        properties: {
+          logIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 100, description: '1–100 delivery log ids to replay.' },
+        },
+      },
+    },
+  },
+
+  // ---- Tokenization (from docs/tokenization.json → "Tokenization Service") ----
+  'POST /v1/tokens': {
+    tag: 'Tokenization',
+    operationId: 'createToken',
+    summary: 'Create Token',
+    description: 'Issues a new tokenized asset and deploys it on the target chain. For a `YIELD_BEARING` token, supply `yieldParams`. Returns immediately with a `PENDING` token plus a deployment `operationRef` and `txHash`.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['ticker', 'name', 'chain', 'decimals', 'assetClass', 'tokenType'],
+        properties: {
+          ticker: { type: 'string', description: 'Short token symbol (e.g. `ACMB3`).' },
+          name: { type: 'string', description: 'Full token name.' },
+          price: { type: 'number', description: 'Issue price per token in fiat major units.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          decimals: { type: 'integer', description: 'Token decimals (e.g. `18`).' },
+          assetClass: { type: 'string', description: 'Asset class (e.g. `MONEY_MARKET`).' },
+          tokenType: { type: 'string', enum: ['ASSET', 'YIELD_BEARING'], description: '`ASSET` for a plain token; `YIELD_BEARING` for one that pays yield.' },
+          maxShareholders: { type: 'integer', description: 'Maximum holders; `0` for unlimited.' },
+          maxTokensPerInvestor: { type: 'integer', description: 'Per-investor cap; `0` for unlimited.' },
+          lockUpDuration: { type: 'integer', description: 'Lock-up in seconds; `0` for none.' },
+          yieldParams: {
+            type: 'object',
+            description: 'Required when `tokenType` is `YIELD_BEARING`.',
+            properties: {
+              annualRate: { type: 'number', description: 'Annual yield rate (percentage).' },
+              maturityDate: { type: 'string', description: 'Maturity date (`YYYY-MM-DD`).' },
+              firstCouponDate: { type: 'string', description: 'First coupon date (`YYYY-MM-DD`).' },
+              couponInterval: { type: 'integer', description: 'Coupon interval in days.' },
+              dayCount: { type: 'string', description: 'Day-count convention (e.g. `ACT_365`).' },
+              faceValuePerToken: { type: 'number', description: 'Face value per token in fiat major units.' },
+              gracePeriod: { type: 'integer', description: 'Grace period in seconds.' },
+              callable: { type: 'boolean', description: 'Whether the instrument is callable.' },
+              callDate: { type: 'string', description: 'Call date (`YYYY-MM-DD`), if callable.' },
+            },
+          },
+        },
+      },
+    },
+  },
+  'GET /v1/tokens': {
+    tag: 'Tokenization',
+    operationId: 'listTokens',
+    summary: 'List Tokens',
+    description: 'Returns a paginated list of tokens for the calling project.',
+    params: [
+      { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: 'Page number.' },
+      { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Items per page.' },
+    ],
+  },
+  'GET /v1/tokens/{id}': {
+    tag: 'Tokenization',
+    operationId: 'getToken',
+    summary: 'Get Token',
+    description: 'Fetches a single token by id, including its per-chain deployment details.',
+    params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Token id.' }],
+  },
+  'GET /v1/tokens/holders': {
+    tag: 'Tokenization',
+    operationId: 'getTokenHolders',
+    summary: 'Token Holders',
+    description: 'Returns the paginated list of holder wallet addresses and balances for a token on a chain.',
+    params: [
+      { name: 'tokenId', in: 'query', required: true, schema: { type: 'string' }, description: 'Token id.' },
+      { name: 'chain', in: 'query', schema: { type: 'string' }, description: 'Chain to read balances on (e.g. `BASE`).' },
+    ],
+  },
+  'POST /v1/tokens/mint': {
+    tag: 'Tokenization',
+    operationId: 'mintToken',
+    summary: 'Mint Token',
+    description: 'Mints new units of a token to a recipient address.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['tokenId', 'chain', 'toAddress', 'amount'],
+        properties: {
+          tokenId: { type: 'string', description: 'Token to mint.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          toAddress: { type: 'string', description: 'Recipient wallet address.' },
+          amount: { type: 'number', description: 'Amount to mint, in token units.' },
+          memo: { type: 'string', description: 'Optional note recorded with the operation.' },
+        },
+      },
+    },
+  },
+  'POST /v1/tokens/burn': {
+    tag: 'Tokenization',
+    operationId: 'burnToken',
+    summary: 'Burn Token',
+    description: 'Burns units of a token from a holder address.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['tokenId', 'chain', 'fromAddress', 'amount'],
+        properties: {
+          tokenId: { type: 'string', description: 'Token to burn.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          fromAddress: { type: 'string', description: 'Holder address to burn from.' },
+          amount: { type: 'number', description: 'Amount to burn, in token units.' },
+          memo: { type: 'string', description: 'Optional note recorded with the operation.' },
+        },
+      },
+    },
+  },
+  'POST /v1/tokens/transfer': {
+    tag: 'Tokenization',
+    operationId: 'transferToken',
+    summary: 'Transfer Token',
+    description: 'Transfers token units between holder addresses.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['tokenId', 'chain', 'fromAddress', 'toAddress', 'amount'],
+        properties: {
+          tokenId: { type: 'string', description: 'Token to transfer.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          fromAddress: { type: 'string', description: 'Sending holder address.' },
+          toAddress: { type: 'string', description: 'Recipient address.' },
+          amount: { type: 'number', description: 'Amount to transfer, in token units.' },
+          memo: { type: 'string', description: 'Optional note recorded with the operation.' },
+        },
+      },
+    },
+  },
+  'POST /v1/tokens/register-wallet': {
+    tag: 'Tokenization',
+    operationId: 'registerTokenWallet',
+    summary: 'Register Wallet',
+    description: 'Registers (whitelists) a wallet address so it can hold a given token.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['tokenId', 'chain', 'walletAddress'],
+        properties: {
+          tokenId: { type: 'string', description: 'Token to register the wallet for.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          walletAddress: { type: 'string', description: 'Wallet address to register.' },
+        },
+      },
+    },
+  },
+  'GET /v1/tokens/transactions': {
+    tag: 'Tokenization',
+    operationId: 'listTokenTransactions',
+    summary: 'List Transactions',
+    description: 'Returns token transactions, optionally filtered by token.',
+    params: [{ name: 'tokenId', in: 'query', schema: { type: 'string' }, description: 'Filter by token id.' }],
+    addResponses: {
+      200: { example: { status: true, message: 'Transactions retrieved successfully', data: { items: [{ id: '019edeb3-55c4-770e-9dbc-d1c61fb90bc1', tokenId: '019edea4-e84d-722d-94ec-cb0fd331693d', chain: 'BASE', type: 'TRANSFER', status: 'CONFIRMED', amount: '5', txHash: '0x6cab56e2c35ee6de578b5a670ba4109389c4206c99558d8b420ef405c40c42f9' }], total: 1, page: 1, pageSize: 20 } } },
+    },
+  },
+  'GET /v1/tokens/transactions/{ref}': {
+    tag: 'Tokenization',
+    operationId: 'getTokenTransaction',
+    summary: 'Get Transaction',
+    description: 'Fetches a single token transaction by its reference.',
+    params: [{ name: 'ref', in: 'path', required: true, schema: { type: 'string' }, description: 'Transaction reference (`operationRef` or id).' }],
+  },
+  'PATCH /v1/tokens/yield': {
+    tag: 'Tokenization',
+    operationId: 'updateTokenYield',
+    summary: 'Update Yield',
+    description: 'Updates the annual yield rate for a yield-bearing token.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['tokenId', 'chain', 'annualRate'],
+        properties: {
+          tokenId: { type: 'string', description: 'Yield-bearing token id.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          annualRate: { type: 'number', description: 'New annual yield rate (percentage).' },
+        },
+      },
+    },
+  },
+  'POST /v1/tokens/yield/distribute': {
+    tag: 'Tokenization',
+    operationId: 'distributeYield',
+    summary: 'Distribute Yield',
+    description: 'Funds and distributes a yield payout to holders. Unclaimed funds may be reclaimed after `reclaimAfter`.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['tokenId', 'chain', 'fundAmount'],
+        properties: {
+          tokenId: { type: 'string', description: 'Yield-bearing token id.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          fundAmount: { type: 'number', description: 'Amount to fund the distribution, in fiat major units.' },
+          reclaimAfter: { type: 'integer', description: 'Seconds after which unclaimed funds may be reclaimed.' },
+          memo: { type: 'string', description: 'Optional note.' },
+        },
+      },
+    },
+    addResponses: {
+      200: { example: { status: true, message: 'Yield distribution submitted', data: { operationRef: 'distribute_2b1f0a9c1111', txHash: '0x49421ecd74477e30c6a4afa42d5358aabf9d4472c77bd2f955426a3660c904a3' } } },
+    },
+  },
+  'POST /v1/tokens/yield/pay-coupon': {
+    tag: 'Tokenization',
+    operationId: 'payCoupon',
+    summary: 'Pay Coupon',
+    description: 'Pays the scheduled coupon for a yield-bearing token. Set `pushYield` to push funds to investors rather than letting them claim.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['tokenId', 'chain'],
+        properties: {
+          tokenId: { type: 'string', description: 'Yield-bearing token id.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          pushYield: { type: 'boolean', description: 'Push the coupon to investors instead of letting them claim.' },
+          reclaimAfter: { type: 'integer', description: 'Seconds after which unclaimed funds may be reclaimed.' },
+          memo: { type: 'string', description: 'Optional note.' },
+        },
+      },
+    },
+    addResponses: {
+      200: { example: { status: true, message: 'Coupon payment submitted', data: { operationRef: 'coupon_5e6f7a8b2c4d', txHash: '0x6cab56e2c35ee6de578b5a670ba4109389c4206c99558d8b420ef405c40c42f9' } } },
+    },
+  },
+  'POST /v1/tokens/yield/claim': {
+    tag: 'Tokenization',
+    operationId: 'claimYield',
+    summary: 'Claim Yield',
+    description: "Claims an investor's yield for a given distribution snapshot.",
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['tokenId', 'chain', 'investorAddressIndex', 'snapshotId'],
+        properties: {
+          tokenId: { type: 'string', description: 'Yield-bearing token id.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          investorAddressIndex: { type: 'integer', description: 'HD address index of the claiming investor.' },
+          snapshotId: { type: 'integer', description: 'Distribution snapshot to claim against.' },
+        },
+      },
+    },
+    addResponses: {
+      200: { example: { status: true, message: 'Yield claimed successfully', data: { txHash: '0x24ca59aefb20b47e08423edef8bcd5b3838c06cf921710eff484fcbc4dee65a9' } } },
+    },
+  },
+  'POST /v1/tokens/yield/redeem': {
+    tag: 'Tokenization',
+    operationId: 'redeemPrincipal',
+    summary: 'Redeem Principal',
+    description: 'Redeems principal to holders at maturity. Set `pushYield` to push funds to investors rather than letting them claim.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['tokenId', 'chain'],
+        properties: {
+          tokenId: { type: 'string', description: 'Yield-bearing token id.' },
+          chain: { type: 'string', description: 'Target chain (e.g. `BASE`).' },
+          pushYield: { type: 'boolean', description: 'Push redeemed funds to investors instead of letting them claim.' },
+        },
+      },
+    },
+    addResponses: {
+      200: { example: { status: true, message: 'Principal redeemed successfully', data: { txHash: '0x581941f1a8de6b04f8d8debc82fcd8a0239ef14dda221bb52e6450442d7880de' } } },
+    },
+  },
+};
+
+const TAGS = [
+  { name: 'Auth-Edge', description: 'OAuth 2.0 token issuance. Exchange a project API key for a short-lived bearer token that authorizes every other Infra API call.' },
+  { name: 'Payments', description: 'List project and subscription payments, and mint virtual bank accounts (via KoraPay) for wallet top-ups and subscriptions.' },
+  { name: 'Products', description: 'Browse the products and capabilities available to your project. Each product maps to a plan and a set of capability keys.' },
+  { name: 'Subscriptions', description: "List available plans and manage your project's subscriptions." },
+  { name: 'Wallet', description: 'HD wallet lifecycle, balances, transfers, transaction signing, and supported-chain discovery. Wallets are scoped to the business in your token — accessing another business\'s wallet returns `403`.\n\n**Capabilities** — each operation is gated on a capability granted by your plan; a missing one returns `403 — Missing required capability: <capability>`.\n\n| Capability | Grants |\n|---|---|\n| `wallet.hd.generate` | Generate wallets. |\n| `wallet.hd.read` | List and read wallets, counts, and HD status. |\n| `wallet.hd.sign` | Sign transactions. |\n| `wallet.hd.deactivate` | Deactivate a wallet. |\n| `wallet.transfer.create` | Initiate transfers. |\n| `wallet.transfer.read` | Read transaction history and records. |\n| `wallet.balance.read` | Read the USD balance. |' },
+  { name: 'Indexer', description: 'Subscribe to decoded on-chain events, receive signed webhooks, and inspect or replay delivery logs. Every endpoint requires a token with project + business context and a per-operation capability.' },
+  { name: 'Tokenization', description: 'Issue and manage tokenized real-world assets: create tokens, mint, burn, transfer, manage holders and registered wallets, and run yield operations (coupons, distributions, claims, and principal redemption).' },
+];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+function looseParse(s) {
+  if (typeof s !== 'string') return s;
+  try { return JSON.parse(s); } catch (e) {}
+  const t = s.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/,(\s*[}\]])/g, '$1');
+  try { return JSON.parse(t); } catch (e) { return s; }
+}
+
+function normPath(p) {
+  p = p.replace(/\{\{(\w+)\}\}/g, '{$1}');
+  p = p.replace(/\/:([A-Za-z_]\w*)/g, '/{$1}');
+  if (p.startsWith('/indexer')) p = '/v1' + p;
+  if (p.startsWith('/tokens')) p = '/v1' + p;
+  p = p.replace(/\/address\/0x[0-9a-fA-F]+/, '/address/{address}');
+  p = p.replace(/\/address-index\/\d+/, '/address-index/{index}');
+  p = p.replace(/\/deactivate\/[0-9a-fA-F-]{36}/, '/deactivate/{walletId}');
+  p = p.replace(/\/transaction\/[0-9a-fA-F-]{36}/, '/transaction/{transactionId}');
+  return p;
+}
+
+function sanitizeKey(name) {
+  return String(name || 'example').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'example';
+}
+
+function walk(items, trail, acc) {
+  for (const it of items || []) {
+    if (it.item) { walk(it.item, trail.concat(it.name), acc); continue; }
+    if (!it.request) continue;
+    const r = it.request;
+    const url = r.url;
+    const rawPath = (typeof url === 'object' && url.path) ? '/' + url.path.join('/') : '';
+    const query = (typeof url === 'object' && url.query) ? url.query : [];
+    let body = null;
+    if (r.body && r.body.mode === 'raw') body = r.body.raw;
+    acc.push({
+      name: it.name,
+      method: (r.method || 'GET').toUpperCase(),
+      rawPath,
+      queryKeys: query.map((q) => q.key),
+      body,
+      responses: it.response || [],
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Build
+// ---------------------------------------------------------------------------
+const collection = JSON.parse(fs.readFileSync(COLLECTION, 'utf8'));
+const reqs = [];
+walk(collection.item, [], reqs);
+
+// Tokenization endpoints live in a separate collection. Pull in ONLY the
+// "Tokenization Service" folder so unrelated services in that file are ignored.
+const TOK_COLLECTION = path.join(__dirname, '..', 'docs', 'tokenization.json');
+if (fs.existsSync(TOK_COLLECTION)) {
+  const tokCol = JSON.parse(fs.readFileSync(TOK_COLLECTION, 'utf8'));
+  const findFolder = (items, name) => {
+    for (const it of items || []) {
+      if (it.item && it.name === name) return it;
+      if (it.item) { const f = findFolder(it.item, name); if (f) return f; }
+    }
+    return null;
+  };
+  const tokFolder = findFolder(tokCol.item, 'Tokenization Service');
+  if (tokFolder) walk(tokFolder.item, [], reqs);
+}
+
+// Group by "METHOD <normalized-path>"
+const groups = new Map();
+for (const rq of reqs) {
+  const key = rq.method + ' ' + normPath(rq.rawPath);
+  if (!groups.has(key)) groups.set(key, []);
+  groups.get(key).push(rq);
+}
+
+const paths = {};
+const missing = [];
+
+for (const [key, sources] of groups) {
+  const ov = OVERRIDES[key];
+  if (!ov) { missing.push(key); continue; }
+  const sp = key.indexOf(' ');
+  const method = key.slice(0, sp).toLowerCase();
+  const route = key.slice(sp + 1);
+
+  // Parameters: start from override, ensure all path tokens + query keys covered.
+  const params = (ov.params || []).map((p) => ({ ...p }));
+  const have = new Set(params.map((p) => p.in + ':' + p.name));
+  const pathTokens = (route.match(/\{(\w+)\}/g) || []).map((m) => m.slice(1, -1));
+  for (const tok of pathTokens) {
+    if (!have.has('path:' + tok)) params.push({ name: tok, in: 'path', required: true, schema: { type: 'string' } });
+  }
+  for (const qk of new Set(sources.flatMap((s) => s.queryKeys))) {
+    if (!have.has('query:' + qk)) params.push({ name: qk, in: 'query', schema: { type: 'string' } });
+  }
+  params.forEach((p) => { if (p.in === 'path') p.required = true; });
+
+  // Request body
+  let requestBody;
+  const bodied = sources.filter((s) => s.body != null && s.body !== '');
+  if (ov.requestBody || bodied.length) {
+    const content = { 'application/json': {} };
+    if (ov.requestBody && ov.requestBody.schema) content['application/json'].schema = ov.requestBody.schema;
+    if (bodied.length === 1) {
+      content['application/json'].example = looseParse(bodied[0].body);
+    } else if (bodied.length > 1) {
+      const examples = {};
+      bodied.forEach((s) => { examples[sanitizeKey(s.name)] = { summary: s.name, value: looseParse(s.body) }; });
+      content['application/json'].examples = examples;
+    }
+    requestBody = { required: true, content };
+  }
+
+  // Responses: collect from Postman, grouped by code, then merge addResponses.
+  const byCode = {};
+  for (const s of sources) {
+    for (const rsp of s.responses) {
+      const code = String(rsp.code || 200);
+      (byCode[code] = byCode[code] || []).push({ name: rsp.name, value: looseParse(rsp.body) });
+    }
+  }
+  const responses = {};
+  for (const code of Object.keys(byCode).sort()) {
+    const list = byCode[code];
+    const desc = CODE_TEXT[code] || 'Response';
+    const media = { schema: { type: 'object' } };
+    if (list.length === 1) media.example = list[0].value;
+    else {
+      media.examples = {};
+      list.forEach((e, i) => { media.examples[sanitizeKey(e.name) || ('example_' + i)] = { summary: e.name, value: e.value }; });
+    }
+    responses[code] = { description: desc, content: { 'application/json': media } };
+  }
+  if (ov.addResponses) {
+    for (const code of Object.keys(ov.addResponses)) {
+      if (responses[code]) continue;
+      responses[code] = {
+        description: CODE_TEXT[code] || 'Response',
+        content: { 'application/json': { schema: { type: 'object' }, example: ov.addResponses[code].example } },
+      };
+    }
+  }
+
+  const op = {
+    tags: [ov.tag],
+    summary: ov.summary,
+    operationId: ov.operationId,
+    description: ov.description,
+  };
+  if (params.length) op.parameters = params;
+  if (requestBody) op.requestBody = requestBody;
+  op.responses = responses;
+  if (ov.security) op.security = ov.security;
+
+  paths[route] = paths[route] || {};
+  paths[route][method] = op;
+}
+
+if (missing.length) {
+  console.error('No override for:\n  ' + missing.join('\n  '));
+  process.exit(1);
+}
+
+const spec = {
+  openapi: '3.1.0',
+  info: {
+    title: 'Convexity Infra API',
+    version: '1.0.0',
+    description:
+      'REST API reference for Convexity Infra — the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token minted by Auth-Edge.',
+    contact: { name: 'Convexity Infra', url: 'https://withconvexity.com', email: 'infra@withconvexity.com' },
+  },
+  servers: [{ url: SERVER, description: 'Convexity Infra API' }],
+  security: [{ bearerAuth: [] }],
+  tags: TAGS,
+  paths,
+  components: {
+    securitySchemes: {
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'OAuth 2.0 access token from Auth-Edge.' },
+      basicAuth: { type: 'http', scheme: 'basic', description: 'Project API key as HTTP Basic credentials.' },
+    },
+  },
+};
+
+// Redact any credentials that leak in from the source collection's examples, so the
+// published spec never ships a real API key or token. Examples are illustrative only.
+let out = JSON.stringify(spec, null, 2) + '\n';
+out = out
+  .replace(/sk_(live|test)_[A-Za-z0-9]+/g, 'sk_$1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+  .replace(/eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, 'eyJhbGciOiJSUzI1NiIsImtpZCI6...');
+fs.writeFileSync(OUT, out);
+const opCount = Object.values(paths).reduce((a, m) => a + Object.keys(m).length, 0);
+console.log(`Wrote ${OUT}`);
+console.log(`Paths: ${Object.keys(paths).length}  Operations: ${opCount}  (from ${reqs.length} requests)`);
+
+// ---------------------------------------------------------------------------
+// Generate one MDX stub per operation under api-reference/<tag>/<slug>.mdx.
+// Each stub carries `openapi: "METHOD /path"` frontmatter so Mintlify renders the
+// full endpoint page; this lets navigation place endpoints individually (an object
+// overview page followed by its endpoints, per resource). The slug is the kebab-cased
+// summary, which matches Mintlify's own endpoint URLs so existing redirects stay valid.
+const API_DIR = path.join(__dirname, '..', 'api-reference');
+const kebab = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+let pageCount = 0;
+for (const [route, methods] of Object.entries(paths)) {
+  for (const [method, op] of Object.entries(methods)) {
+    const tagSlug = kebab((op.tags && op.tags[0]) || 'api');
+    const dir = path.join(API_DIR, tagSlug);
+    fs.mkdirSync(dir, { recursive: true });
+    const slug = kebab(op.summary || op.operationId);
+    const title = String(op.summary || slug).replace(/"/g, '\\"');
+    const fm = `---\ntitle: "${title}"\nopenapi: "${method.toUpperCase()} ${route}"\n---\n`;
+    fs.writeFileSync(path.join(dir, `${slug}.mdx`), fm);
+    pageCount++;
+  }
+}
+console.log(`Endpoint pages: ${pageCount}`);
