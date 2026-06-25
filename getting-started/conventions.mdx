@@ -1,0 +1,156 @@
+---
+title: Conventions
+description: "The shared response envelope, pagination styles, data types, and rate limiting used across every Infra API service."
+icon: book
+---
+
+Every Infra service follows the same conventions. Learn them once and they apply
+across Auth-Edge, Payments, Products, Subscriptions, Wallet, and Blockchain Events.
+
+## Base URL
+
+All paths are relative to the API host:
+
+```text
+https://api.withconvexity.com
+```
+
+Blockchain Events, Products, Subscriptions, and Payments business endpoints are mounted under
+the `/v1` prefix. Blockchain Events endpoints additionally live under `/v1/indexer`.
+
+## Response envelope
+
+Successful responses are wrapped in a consistent envelope:
+
+```json
+{
+  "status": true,
+  "message": "Products retrieved successfully",
+  "data": { }
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `status` | `boolean` | `true` on success, `false` on error. |
+| `message` | `string` | Human-readable summary of the result. |
+| `data` | `object \| array \| null` | The payload. Shape depends on the endpoint. |
+
+Error responses use the same envelope with `status: false` and no `data` (some
+validation errors add an `errors` array). See [Errors](/getting-started/errors).
+
+## Content types
+
+Send `Content-Type: application/json` on requests with a body, and
+`Accept: application/json` to receive JSON. All request and response bodies are JSON.
+
+## Pagination
+
+Two pagination styles are used depending on the service. Both are documented per
+endpoint, but they fall into these shapes:
+
+<Tabs>
+  <Tab title="Page / pageSize">
+    **Page-based** (Payments, Subscriptions, Products, Blockchain Events). Request with
+    `page` and `pageSize` (or `limit`) query parameters:
+
+    ```json
+    {
+      "items": [ ],
+      "total": 2,
+      "page": 1,
+      "pageSize": 20
+    }
+    ```
+
+    Products and Blockchain Events return a `meta` block instead of inline fields:
+
+    ```json
+    {
+      "data": [ ],
+      "meta": { "total": 1, "page": 1, "limit": 20, "totalPages": 1 }
+    }
+    ```
+  </Tab>
+  <Tab title="Limit / offset">
+    **Cursor/offset** (Wallet transaction history). Request with `limit` and
+    `offset`:
+
+    ```json
+    {
+      "items": [ ],
+      "pagination": {
+        "total": 2,
+        "limit": 20,
+        "offset": 0,
+        "hasMore": false,
+        "nextOffset": null
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Info>
+  **Page-size limits**
+
+  Defaults are `page=1` and `pageSize`/`limit=20`. Maximums vary by service: Payments
+  and Subscriptions cap at `100`; Products caps at `200`; Blockchain Events caps at `200`.
+</Info>
+
+## Data types & formats
+
+| Type | Notes |
+|------|-------|
+| Timestamps | ISO 8601 UTC strings, e.g. `2026-06-17T10:20:08.000Z`. |
+| Monetary amounts (fiat) | Integer **major units** unless noted — e.g. `1500` = ₦1,500. |
+| Token amounts (on-chain) | Strings in the token's smallest unit (e.g. `"1000000"`). |
+| USD values | Decimal strings, e.g. `"15.871500"`. |
+| Identifiers | UUIDs, Mongo ObjectIds, or integers depending on the resource. |
+| Addresses | Hex strings (`0x...`) for EVM; base58 for Solana. |
+| Enums | Uppercase string constants (e.g. `SUCCESS`, `MONTHLY`, `EVM`). |
+
+## Idempotency
+
+Value-moving wallet operations require an `Idempotency-Key` request header so a
+retried request never executes twice:
+
+| Endpoint | Header |
+|----------|--------|
+| [Initiate transfer](/api-reference/wallet/initiate-transfer) (`POST /v1/wallet/transaction/`) | `Idempotency-Key` — **required** |
+| [Sign transaction](/api-reference/wallet/sign-transaction) (`POST /v1/wallet/hd/sign`) | `Idempotency-Key` — **required** |
+
+Generate a unique key per operation (a UUID works well) and send it on the request:
+
+```bash
+curl -X POST https://api.withconvexity.com/v1/wallet/transaction/ \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 0c1d2e3f-4a5b-6c7d-8e9f-001122334455" \
+  -d '{ "fromAddress": 0, "toAddress": "0x...", "amount": "1000000", "chainType": "EVM", "chainId": 8453 }'
+```
+
+If a request is retried with the **same** key — after a network timeout, for example —
+the server returns the original result instead of submitting a second transfer or
+signature. Reuse a key only when retrying the same operation; use a fresh key for each
+new one.
+
+<Note>
+  Send a unique key — a UUIDv4 works well — per operation. Reuse a key only when
+  retrying the **same** request; every new operation must use a fresh key.
+</Note>
+
+## Rate limiting
+
+Endpoints are throttled. When you exceed a limit you receive `429 Too Many Requests`:
+
+```json
+{
+  "status": false,
+  "message": "Too many requests. Please try again later.",
+  "retryAfter": 42
+}
+```
+
+The `retryAfter` field (seconds) tells you when to retry. Back off and retry after
+that interval. The token endpoint is limited to 30 requests/minute/IP.

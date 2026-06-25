@@ -1,72 +1,165 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
-  "name": "Mintlify Starter Kit",
+  "name": "Convexity Infra API",
+  "description": "REST API reference for Convexity Infra — the backend services your business integrates to build and operate on-chain products: authentication, payments, products, subscriptions, wallets, and event indexing.",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#2755BB",
+    "light": "#5B83E8",
+    "dark": "#1F4496"
+  },
+  "logo": {
+    "light": "/assets/convexity_main_logo.png",
+    "dark": "/assets/convexity_main_logo.png"
   },
   "favicon": "/favicon.svg",
+  "api": {
+    "examples": {
+      "languages": ["curl", "python", "javascript"]
+    }
+  },
   "navigation": {
-    "pages": [
+    "groups": [
+      {
+        "group": "Overview",
+        "pages": ["index"]
+      },
       {
         "group": "Getting Started",
         "pages": [
-          "index",
-          "quickstart"
+          "getting-started/authentication",
+          "getting-started/conventions",
+          "getting-started/errors"
         ]
+      },
+      {
+        "group": "Guides",
+        "pages": ["guides/indexer-webhooks"]
+      },
+      {
+        "group": "SDKs",
+        "pages": ["sdk"]
+      },
+      {
+        "group": "Auth-Edge",
+        "pages": [
+          "api-reference/auth-edge/overview",
+          "api-reference/auth-edge/generate-token"
+        ]
+      },
+      {
+        "group": "Payments",
+        "pages": [
+          "api-reference/payments/overview",
+          "api-reference/payments/list-project-payments",
+          "api-reference/payments/get-subscription-payments",
+          "api-reference/payments/request-virtual-account"
+        ]
+      },
+      {
+        "group": "Products",
+        "pages": [
+          "api-reference/products/overview",
+          "api-reference/products/list-products",
+          "api-reference/products/get-product-by-id"
+        ]
+      },
+      {
+        "group": "Subscriptions",
+        "pages": [
+          "api-reference/subscriptions/overview",
+          "api-reference/subscriptions/list-plans",
+          "api-reference/subscriptions/list-my-subscriptions",
+          "api-reference/subscriptions/get-my-subscription"
+        ]
+      },
+      {
+        "group": "Wallet",
+        "pages": [
+          "api-reference/wallet/overview",
+          "api-reference/wallet/generate-wallets",
+          "api-reference/wallet/list-wallets",
+          "api-reference/wallet/get-wallet-count",
+          "api-reference/wallet/check-hd-enabled",
+          "api-reference/wallet/get-wallet-by-address",
+          "api-reference/wallet/get-wallet-by-address-index",
+          "api-reference/wallet/sign-transaction",
+          "api-reference/wallet/deactivate-wallet",
+          "api-reference/wallet/initiate-transfer",
+          "api-reference/wallet/get-transaction-history",
+          "api-reference/wallet/get-transaction-by-id",
+          "api-reference/wallet/get-balance",
+          "api-reference/wallet/get-supported-chains"
+        ]
+      },
+      {
+        "group": "Tokenization",
+        "pages": [
+          "api-reference/tokenization/overview",
+          "api-reference/tokenization/create-token",
+          "api-reference/tokenization/get-token",
+          "api-reference/tokenization/list-tokens",
+          "api-reference/tokenization/token-holders",
+          "api-reference/tokenization/mint-token",
+          "api-reference/tokenization/burn-token",
+          "api-reference/tokenization/transfer-token",
+          "api-reference/tokenization/register-wallet",
+          "api-reference/tokenization/get-transaction",
+          "api-reference/tokenization/list-transactions",
+          "api-reference/tokenization/update-yield",
+          "api-reference/tokenization/distribute-yield",
+          "api-reference/tokenization/pay-coupon",
+          "api-reference/tokenization/claim-yield",
+          "api-reference/tokenization/redeem-principal"
+        ]
+      },
+      {
+        "group": "Blockchain Events",
+        "pages": [
+          "api-reference/indexer/overview",
+          "api-reference/indexer/list-event-catalog",
+          "api-reference/indexer/create-subscription",
+          "api-reference/indexer/list-subscriptions",
+          "api-reference/indexer/get-subscription",
+          "api-reference/indexer/update-subscription",
+          "api-reference/indexer/rotate-signing-secret",
+          "api-reference/indexer/delete-subscription",
+          "api-reference/indexer/list-delivery-logs",
+          "api-reference/indexer/get-delivery-log",
+          "api-reference/indexer/resend-webhooks"
+        ]
+      },
+      {
+        "group": "Changelog",
+        "pages": ["changelog"]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
+    ]
   },
   "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
     "primary": {
       "type": "button",
-      "label": "Dashboard",
-      "href": "https://app.mintlify.com"
+      "label": "Request access",
+      "href": "mailto:infra@withconvexity.com"
     }
-  },
-  "contextual": {
-    "options": [
-      "copy",
-      "view",
-      "chatgpt",
-      "claude",
-      "perplexity",
-      "mcp",
-      "cursor",
-      "vscode"
-    ]
   },
   "footer": {
     "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
+      "website": "https://withconvexity.com"
     }
-  }
+  },
+  "contextual": {
+    "options": ["copy", "view", "chatgpt", "claude"]
+  },
+  "feedback": {
+    "thumbsRating": true,
+    "suggestEdit": true
+  },
+  "redirects": [
+    { "source": "/reference/auth-edge", "destination": "/api-reference/auth-edge/generate-token" },
+    { "source": "/reference/payments", "destination": "/api-reference/payments/list-project-payments" },
+    { "source": "/reference/products", "destination": "/api-reference/products/list-products" },
+    { "source": "/reference/subscriptions", "destination": "/api-reference/subscriptions/list-plans" },
+    { "source": "/reference/wallet", "destination": "/api-reference/wallet/generate-wallets" },
+    { "source": "/reference/indexer", "destination": "/api-reference/indexer/list-event-catalog" }
+  ]
 }

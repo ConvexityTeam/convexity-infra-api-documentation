@@ -1,55 +1,71 @@
-# Mintlify Starter Kit
+# Convexity Infra API Docs
 
-Use the starter kit to get your docs deployed and ready to customize.
+Documentation site for the Convexity Infra REST API, built with [Mintlify](https://mintlify.com).
 
-Click the green **Use this template** button at the top of this repo to copy the Mintlify starter kit. The starter kit contains examples with
-
-- Guide pages
-- Navigation
-- Customizations
-- API reference pages
-- Use of popular components
-
-**[Follow the full quickstart guide](https://starter.mintlify.com/quickstart)**
-
-## AI-assisted writing
-
-Set up your AI coding tool to work with Mintlify:
+## Local development
 
 ```bash
-npx skills add https://mintlify.com/docs
+npm install
+npm run dev
 ```
 
-This command installs Mintlify's documentation skill for your configured AI tools like Claude Code, Cursor, Windsurf, and others. The skill includes component reference, writing standards, and workflow guidance.
+Opens a live-reload preview at `http://localhost:3000` (falls back to `3001` if the port is in use).
 
-See the [AI tools guides](/ai-tools) for tool-specific setup.
+## Updating the OpenAPI spec
 
-## Development
+The `openapi.json` is generated from the Postman collection in `docs/`. After updating the collection, regenerate:
 
-Install the [Mintlify CLI](https://www.npmjs.com/package/mint) to preview your documentation changes locally. To install, use the following command:
-
-```
-npm i -g mint
+```bash
+npm run build:openapi
 ```
 
-Run the following command at the root of your documentation, where your `docs.json` is located:
+Commit the updated `openapi.json` alongside any collection changes.
 
+## Deployment
+
+### Option A — Mintlify hosted (GitHub App)
+
+1. Install the Mintlify GitHub App from your [Mintlify dashboard](https://dashboard.mintlify.com) and connect this repository.
+2. Every push to `main` triggers an automatic deployment — no build step required.
+
+### Option B — Self-hosted on a VPS (Docker)
+
+The repo includes a `Dockerfile` that builds a fully self-contained static site using `mint export`.
+
+**Prerequisites:** Docker installed on the VPS and the repo cloned.
+
+```bash
+git clone <repo-url>
+cd api-doc
 ```
-mint dev
+
+**Build and run:**
+
+```bash
+docker build -t convexity-docs .
+docker run -d -p 3000:3000 --restart unless-stopped --name convexity-docs convexity-docs
+# site is now live at http://<your-vps-ip>:3000
 ```
 
-View your local preview at `http://localhost:3000`.
+**On every update:**
 
-## Publishing changes
+```bash
+git pull
+docker build -t convexity-docs .
+docker stop convexity-docs && docker rm convexity-docs
+docker run -d -p 3000:3000 --restart unless-stopped --name convexity-docs convexity-docs
+```
 
-Install our GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app) to propagate changes from your repo to your deployment. Changes are deployed to production automatically after pushing to the default branch.
+**Serve on port 80/443 (recommended):**
 
-## Need help?
+Put Nginx or Caddy in front as a reverse proxy targeting `localhost:3000`, and point your domain at the VPS.
 
-### Troubleshooting
+## Validation
 
-- If your dev environment isn't running: Run `mint update` to ensure you have the most recent version of the CLI.
-- If a page loads as a 404: Make sure you are running in a folder with a valid `docs.json`.
+Check for broken internal links before merging a PR:
 
-### Resources
-- [Mintlify documentation](https://mintlify.com/docs)
+```bash
+npm run check-links
+```
+
+The GitHub Actions workflow in `.github/workflows/deploy.yml` runs this automatically on every pull request to `main`.

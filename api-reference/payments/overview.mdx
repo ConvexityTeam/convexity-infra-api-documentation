@@ -1,0 +1,46 @@
+---
+title: Overview
+description: "Payment records and virtual bank accounts for wallet top-ups and subscription billing."
+---
+
+The **Payments** API lets you list the payments collected for your project and mint
+one-time virtual bank accounts (via KoraPay) that settle into a wallet top-up or a
+subscription.
+
+## The payment object
+
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `id` | `string` | Unique payment id. |
+| `purpose` | `string` | `WALLET_TOPUP` or `SUBSCRIPTION`. |
+| `status` | `string` | `PENDING`, `SUCCESS`, `FAILED`, or `REFUNDED`. |
+| `amount` | `number` | Amount in fiat major units (e.g. `1500` = ₦1,500). |
+| `currency` | `string` | ISO currency code (e.g. `NGN`). |
+| `paymentRef` | `string` | Provider payment reference. |
+| `subscriptionId` | `string \| null` | Linked subscription, for `SUBSCRIPTION` payments. |
+| `projectId` | `string` | Project the payment belongs to. |
+| `planId` | `integer \| null` | Plan billed, for subscription payments. |
+| `billingCycle` | `string \| null` | `MONTHLY` or `YEARLY`, for subscription payments. |
+| `businessId` | `string` | Owning business. |
+| `providerId` | `string` | Upstream provider id. |
+| `reference` | `string` | Idempotent reference for the payment. |
+| `amountUsd` | `string` | USD value as a decimal string. |
+| `description` | `string` | Free-text note. |
+| `createdBy` | `string` | Actor that created the record. |
+| `createdAt` | `string` | ISO 8601 UTC timestamp. |
+| `updatedAt` | `string` | ISO 8601 UTC timestamp. |
+
+## The virtual account object
+
+Returned by [Request virtual account](/api-reference/payments/request-virtual-account).
+The account is bound to a single expected amount and expires.
+
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `accountNumber` | `string` | Virtual bank account number to fund. |
+| `accountName` | `string` | Account holder name. |
+| `bankName` | `string` | Bank the account is held with. |
+| `bankCode` | `string` | Bank code. |
+| `reference` | `string` | Reference that ties the funding to this account. |
+| `amountExpected` | `number` | Exact amount the account is bound to. |
+| `expiryAt` | `string` | ISO 8601 UTC expiry — fund before this time. |
