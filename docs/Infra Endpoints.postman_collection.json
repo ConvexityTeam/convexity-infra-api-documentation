@@ -18,7 +18,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "sk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                  "value": "sk_live_<your_secret_key>",
                   "type": "string"
                 }
               ]
@@ -27,7 +27,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\r\n    // \"scope\": \"wallet.hd.generate\"\r\n}\r\n\r\n\r\n",
+              "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_live_<your_secret_key>\"\r\n    // \"scope\": \"wallet.hd.generate\"\r\n}\r\n\r\n\r\n",
               "options": {
                 "raw": {
                   "language": "json"
@@ -59,7 +59,7 @@
                 "header": [],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_live_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\r\n}",
+                  "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_live_<your_secret_key>\"\r\n}",
                   "options": {
                     "raw": {
                       "language": "json"
