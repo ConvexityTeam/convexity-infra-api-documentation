@@ -13,7 +13,7 @@
   "servers": [
     {
       "url": "https://api.withconvexity.com",
-      "description": "Convexity Infra API"
+      "description": "Production"
     }
   ],
   "security": [
@@ -25,6 +25,10 @@
     {
       "name": "Auth-Edge",
       "description": "OAuth 2.0 token issuance. Exchange a project API key for a short-lived bearer token that authorizes every other Infra API call."
+    },
+    {
+      "name": "Projects",
+      "description": "Manage the calling project itself: rotate its API key pair and control which IP addresses may authenticate with it."
     },
     {
       "name": "Payments",
@@ -90,7 +94,10 @@
               },
               "example": {
                 "grant_type": "client_credentials",
-                "client_secret": "sk_live_<your_secret_key>"
+                "client_id": "{{clientId}}",
+                "client_secret": "{{clientSecret}}",
+                "audience": "{{audience}}",
+                "scope": ""
               }
             }
           }
@@ -104,10 +111,10 @@
                   "type": "object"
                 },
                 "example": {
-                  "access_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6...",
+                  "access_token": "",
                   "token_type": "Bearer",
-                  "expires_in": 600,
-                  "scope": "indexer:read"
+                  "expires_in": 3600,
+                  "scope": "payments:read"
                 }
               }
             }
@@ -121,7 +128,7 @@
                 },
                 "example": {
                   "error": "invalid_request",
-                  "error_description": "grant_type must be client_credentials"
+                  "error_description": "Invalid literal value, expected \"client_credentials\""
                 }
               }
             }
@@ -135,7 +142,7 @@
                 },
                 "example": {
                   "error": "invalid_client",
-                  "error_description": "Missing API key. Supply client_secret in the body."
+                  "error_description": "Missing API key. Use HTTP Basic auth or supply client_secret in the body."
                 }
               }
             }
@@ -149,7 +156,36 @@
                 },
                 "example": {
                   "error": "unauthorized_client",
-                  "error_description": "This key is not permitted to request the token."
+                  "error_description": "This API key is not permitted to request the 'payments' audience"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 42
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "error": "server_error",
+                  "error_description": "An unexpected error occurred"
                 }
               }
             }
@@ -163,7 +199,7 @@
                 },
                 "example": {
                   "error": "temporarily_unavailable",
-                  "error_description": "The signing service is temporarily unavailable."
+                  "error_description": "The authorization server is temporarily unable to handle the request"
                 }
               }
             }
@@ -174,68 +210,54 @@
         ]
       }
     },
-    "/v1/payments/": {
+    "/v1/projects/api-keys/regenerate": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Regenerate API keys",
+        "operationId": "regenerateApiKeys",
+        "description": "Generates a fresh API key pair for the calling project and immediately invalidates the old one. For security the new key is **not** returned in the response — it is emailed to the business's registered address. Requires a token carrying project + business context.",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "A new API key pair has been generated and sent to your registered business email."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Token is missing project or business context"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/ip-whitelist": {
       "get": {
         "tags": [
-          "Payments"
+          "Projects"
         ],
-        "summary": "List project payments",
-        "operationId": "listPayments",
-        "description": "Returns a paginated list of payments for the calling project, newest first.",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 1
-            },
-            "description": "Page number."
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 20
-            },
-            "description": "Items per page (max 100)."
-          },
-          {
-            "name": "purpose",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "SUBSCRIPTION",
-                "WALLET_TOPUP"
-              ]
-            },
-            "description": "Filter by payment purpose."
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "PENDING",
-                "SUCCESS",
-                "FAILED",
-                "REFUNDED"
-              ]
-            },
-            "description": "Filter by payment status."
-          },
-          {
-            "name": "subscriptionId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "description": "Filter by subscription id."
-          }
-        ],
+        "summary": "List IP whitelist",
+        "operationId": "listIpWhitelist",
+        "description": "Returns the IP addresses allowed to call the project with its API key. Call with a project API key.",
         "responses": {
           "200": {
             "description": "OK",
@@ -246,53 +268,91 @@
                 },
                 "example": {
                   "status": true,
-                  "message": "Payments retrieved successfully",
+                  "message": "Whitelisted IPs retrieved successfully",
+                  "data": [
+                    {
+                      "id": "665f0a1b2c3d4e5f60123abc",
+                      "projectId": "66f0a1b2c3d4e5f601234567",
+                      "ipAddress": "203.0.113.10",
+                      "label": "Production server",
+                      "createdBy": "42",
+                      "createdAt": "2026-06-20T10:00:00.000Z",
+                      "updatedAt": "2026-06-20T10:00:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Project context required — call this endpoint with a project API key."
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Add IP to whitelist",
+        "operationId": "addIpToWhitelist",
+        "description": "Adds an IP address to the project allowlist. Once any address is whitelisted, requests from other addresses are rejected.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ipAddress"
+                ],
+                "properties": {
+                  "ipAddress": {
+                    "type": "string",
+                    "description": "A valid IPv4 or IPv6 address to allow."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "Optional human-readable label (e.g. `Production server`)."
+                  }
+                }
+              },
+              "example": {
+                "ipAddress": "203.0.113.10",
+                "label": "Production server"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "IP whitelisted successfully",
                   "data": {
-                    "items": [
-                      {
-                        "id": "2f6c9b14-3e8a-4d2f-9c11-7a5d0e8b1c23",
-                        "purpose": "WALLET_TOPUP",
-                        "status": "SUCCESS",
-                        "amount": 1500,
-                        "currency": "NGN",
-                        "paymentRef": "kpy_ref_9d4f2a7c1e8b",
-                        "subscriptionId": null,
-                        "projectId": "proj_3c1a9f0b",
-                        "planId": null,
-                        "billingCycle": null,
-                        "businessId": "10427",
-                        "providerId": "a1b2c3d4-e5f6-4711-8899-0a1b2c3d4e5f",
-                        "reference": "kpy_ref_9d4f2a7c1e8b",
-                        "amountUsd": "0.952300",
-                        "description": "Wallet balance top-up",
-                        "createdBy": "system",
-                        "createdAt": "2026-06-15T09:42:17.512Z",
-                        "updatedAt": "2026-06-15T09:42:18.004Z"
-                      },
-                      {
-                        "id": "7b0e2d55-1a44-49c8-b2e1-3f6c8a9d0e12",
-                        "purpose": "WALLET_TOPUP",
-                        "status": "SUCCESS",
-                        "amount": 5000,
-                        "currency": "NGN",
-                        "paymentRef": "kpy_ref_4c8e1b9a2f7d",
-                        "subscriptionId": null,
-                        "projectId": "proj_3c1a9f0b",
-                        "planId": null,
-                        "billingCycle": null,
-                        "businessId": "10427",
-                        "providerId": "a1b2c3d4-e5f6-4711-8899-0a1b2c3d4e5f",
-                        "reference": "kpy_ref_4c8e1b9a2f7d",
-                        "amountUsd": "3.174300",
-                        "description": "Wallet balance top-up",
-                        "createdBy": "system",
-                        "createdAt": "2026-06-14T18:03:55.221Z",
-                        "updatedAt": "2026-06-14T18:03:55.880Z"
-                      }
-                    ],
-                    "total": 2,
-                    "page": 1,
-                    "pageSize": 20
+                    "id": "665f0a1b2c3d4e5f60123abc",
+                    "projectId": "66f0a1b2c3d4e5f601234567",
+                    "ipAddress": "203.0.113.10",
+                    "label": "Production server",
+                    "createdBy": "42",
+                    "createdAt": "2026-07-03T09:00:00.000Z",
+                    "updatedAt": "2026-07-03T09:00:00.000Z"
                   }
                 }
               }
@@ -312,234 +372,6 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Test tokens are not allowed, please use your live api key."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/payments/subscription/{subscriptionId}": {
-      "get": {
-        "tags": [
-          "Payments"
-        ],
-        "summary": "Get subscription payments",
-        "operationId": "listSubscriptionPayments",
-        "description": "Returns all payments tied to a single subscription (not paginated), newest first.",
-        "parameters": [
-          {
-            "name": "subscriptionId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "The subscription id to fetch payments for."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "examples": {
-                  "200_Subscription_payments_retrieved": {
-                    "summary": "200 — Subscription payments retrieved",
-                    "value": {
-                      "status": true,
-                      "message": "Subscription payments retrieved successfully",
-                      "data": [
-                        {
-                          "id": "c41d7e90-22b8-4a6f-9e0c-1b2a3c4d5e6f",
-                          "purpose": "SUBSCRIPTION",
-                          "status": "SUCCESS",
-                          "amount": 25000,
-                          "currency": "NGN",
-                          "paymentRef": "kpy_ref_sub_1a2b3c4d",
-                          "subscriptionId": "sub_8f3a21c0d4",
-                          "projectId": "proj_3c1a9f0b",
-                          "planId": 3,
-                          "billingCycle": "MONTHLY",
-                          "businessId": "10427",
-                          "providerId": "a1b2c3d4-e5f6-4711-8899-0a1b2c3d4e5f",
-                          "reference": "kpy_ref_sub_1a2b3c4d",
-                          "amountUsd": "15.871500",
-                          "description": "Subscription: Growth",
-                          "createdBy": "system",
-                          "createdAt": "2026-06-01T08:00:12.001Z",
-                          "updatedAt": "2026-06-01T08:00:12.640Z"
-                        },
-                        {
-                          "id": "d52e8f01-33c9-4b70-8f1d-2c3b4d5e6f70",
-                          "purpose": "SUBSCRIPTION",
-                          "status": "SUCCESS",
-                          "amount": 25000,
-                          "currency": "NGN",
-                          "paymentRef": "kpy_ref_sub_5e6f7a8b",
-                          "subscriptionId": "sub_8f3a21c0d4",
-                          "projectId": "proj_3c1a9f0b",
-                          "planId": 3,
-                          "billingCycle": "MONTHLY",
-                          "businessId": "10427",
-                          "providerId": "a1b2c3d4-e5f6-4711-8899-0a1b2c3d4e5f",
-                          "reference": "kpy_ref_sub_5e6f7a8b",
-                          "amountUsd": "15.690200",
-                          "description": "Subscription: Growth",
-                          "createdBy": "system",
-                          "createdAt": "2026-05-01T08:00:09.330Z",
-                          "updatedAt": "2026-05-01T08:00:09.991Z"
-                        }
-                      ]
-                    }
-                  },
-                  "200_No_payments_for_subscription": {
-                    "summary": "200 — No payments for subscription",
-                    "value": {
-                      "status": true,
-                      "message": "Subscription payments retrieved successfully",
-                      "data": []
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/payments/virtual-account": {
-      "post": {
-        "tags": [
-          "Payments"
-        ],
-        "summary": "Request virtual account",
-        "operationId": "createVirtualAccount",
-        "description": "Mints a one-time virtual bank account bound to a specific amount. On settlement the payment is credited to a wallet top-up or a subscription depending on `purpose`. The body is a discriminated union on `purpose`.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "purpose"
-                ],
-                "properties": {
-                  "purpose": {
-                    "type": "string",
-                    "enum": [
-                      "WALLET_TOPUP",
-                      "SUBSCRIPTION"
-                    ],
-                    "description": "Settlement target for the funded account."
-                  },
-                  "amount": {
-                    "type": "number",
-                    "description": "Wallet top-up: positive amount in fiat major units. The account is bound to this exact amount."
-                  },
-                  "planId": {
-                    "type": "integer",
-                    "description": "Subscription: positive plan id to subscribe to."
-                  },
-                  "billingCycle": {
-                    "type": "string",
-                    "enum": [
-                      "MONTHLY",
-                      "YEARLY"
-                    ],
-                    "description": "Subscription: defaults to `MONTHLY`."
-                  },
-                  "subscriptionId": {
-                    "type": "string",
-                    "description": "Subscription: existing subscription to renew/charge."
-                  },
-                  "description": {
-                    "type": "string",
-                    "description": "Free-text note (max 500 chars)."
-                  }
-                }
-              },
-              "examples": {
-                "Request_Virtual_Account_Wallet_Top_up": {
-                  "summary": "Request Virtual Account — Wallet Top-up",
-                  "value": {
-                    "purpose": "WALLET_TOPUP",
-                    "amount": 1500,
-                    "description": "Wallet balance top-up"
-                  }
-                },
-                "Request_Virtual_Account_Subscription": {
-                  "summary": "Request Virtual Account — Subscription",
-                  "value": {
-                    "purpose": "SUBSCRIPTION",
-                    "planId": 3,
-                    "billingCycle": "MONTHLY",
-                    "description": "Growth plan subscription"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "examples": {
-                  "200_Virtual_account_created": {
-                    "summary": "200 — Virtual account created",
-                    "value": {
-                      "status": true,
-                      "message": "Virtual account created successfully",
-                      "data": [
-                        {
-                          "accountNumber": "7382910546",
-                          "accountName": "Acme Logistics Ltd / KoraPay",
-                          "bankName": "Wema Bank",
-                          "bankCode": "035",
-                          "reference": "9a1c4e7b-2d56-4f83-b0e9-7c1a2b3d4e5f",
-                          "amountExpected": 25000,
-                          "expiryAt": "2026-06-17T13:30:00.000Z"
-                        }
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Project already has an active subscription for plan 3"
-                }
-              }
-            }
-          },
           "422": {
             "description": "Unprocessable entity",
             "content": {
@@ -549,7 +381,72 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Validation failed: amount must be a positive number"
+                  "message": "ipAddress must be a valid IPv4 or IPv6 address"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/ip-whitelist/{id}": {
+      "delete": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Remove IP from whitelist",
+        "operationId": "removeIpFromWhitelist",
+        "description": "Removes an IP address from the project allowlist by its entry id. Returns `404` if the entry does not exist.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Whitelist entry id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "Whitelisted IP removed successfully"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Project context required — call this endpoint with a project API key."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Whitelisted IP not found"
                 }
               }
             }
@@ -599,81 +496,35 @@
                   "data": {
                     "data": [
                       {
-                        "id": 1,
-                        "slug": "wallet-as-a-service",
-                        "name": "Wallet as a Service",
-                        "description": "Programmable wallets for your customers.",
-                        "planId": "plan_basic",
+                        "id": 12,
+                        "slug": "wallet-api",
+                        "name": "Wallet API",
+                        "description": "Programmable multi-chain wallets",
+                        "planIds": [
+                          "3",
+                          "4"
+                        ],
                         "capabilities": [
-                          "wallet.create",
-                          "wallet.transfer"
+                          "wallets.create",
+                          "wallets.transfer"
                         ],
                         "metadata": {
-                          "tier": "standard"
+                          "category": "payments"
                         },
                         "status": "active",
-                        "createdBy": "usr_4f2c9a",
+                        "createdBy": "admin_1",
                         "deletedAt": null,
-                        "createdAt": "2026-01-15T10:00:00.000Z",
-                        "updatedAt": "2026-02-01T12:30:00.000Z"
-                      },
-                      {
-                        "id": 2,
-                        "slug": "payments-gateway",
-                        "name": "Payments Gateway",
-                        "description": "Accept and settle card and bank payments.",
-                        "planId": "plan_growth",
-                        "capabilities": [
-                          "payment.charge",
-                          "payment.refund",
-                          "payout.create"
-                        ],
-                        "metadata": {
-                          "tier": "premium",
-                          "region": "NG"
-                        },
-                        "status": "active",
-                        "createdBy": "usr_4f2c9a",
-                        "deletedAt": null,
-                        "createdAt": "2026-01-20T09:15:00.000Z",
-                        "updatedAt": "2026-03-05T08:45:00.000Z"
+                        "createdAt": "2026-01-10T08:00:00.000Z",
+                        "updatedAt": "2026-05-02T11:20:00.000Z"
                       }
                     ],
                     "meta": {
                       "totalPages": 1,
                       "page": 1,
                       "limit": 20,
-                      "total": 2
+                      "total": 1
                     }
                   }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Authorization token is missing or malformed."
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Test tokens are not allowed, please use your live api key."
                 }
               }
             }
@@ -688,7 +539,7 @@
                 "example": {
                   "status": false,
                   "message": "Too many requests. Please try again later.",
-                  "retryAfter": 42
+                  "retryAfter": 55
                 }
               }
             }
@@ -727,23 +578,26 @@
                   "status": true,
                   "message": "Product retrieved successfully",
                   "data": {
-                    "id": 1,
-                    "slug": "wallet-as-a-service",
-                    "name": "Wallet as a Service",
-                    "description": "Programmable wallets for your customers.",
-                    "planId": "plan_basic",
+                    "id": 12,
+                    "slug": "wallet-api",
+                    "name": "Wallet API",
+                    "description": "Programmable multi-chain wallets",
+                    "planIds": [
+                      "3",
+                      "4"
+                    ],
                     "capabilities": [
-                      "wallet.create",
-                      "wallet.transfer"
+                      "wallets.create",
+                      "wallets.transfer"
                     ],
                     "metadata": {
-                      "tier": "standard"
+                      "category": "payments"
                     },
                     "status": "active",
-                    "createdBy": "usr_4f2c9a",
+                    "createdBy": "admin_1",
                     "deletedAt": null,
-                    "createdAt": "2026-01-15T10:00:00.000Z",
-                    "updatedAt": "2026-02-01T12:30:00.000Z"
+                    "createdAt": "2026-01-10T08:00:00.000Z",
+                    "updatedAt": "2026-05-02T11:20:00.000Z"
                   }
                 }
               }
@@ -794,17 +648,71 @@
         }
       }
     },
-    "/v1/subscriptions/plans": {
-      "get": {
+    "/v1/indexer/subscriptions": {
+      "post": {
         "tags": [
-          "Subscriptions"
+          "Indexer"
         ],
-        "summary": "List plans",
-        "operationId": "listPlans",
-        "description": "Returns all active plans, including their quotas and credit rates.",
+        "summary": "Create subscription",
+        "operationId": "createSubscription",
+        "description": "Creates a subscription that streams decoded events for a contract to your webhook. Requires the network's subscribe capability (e.g. `indexer.subscribe.evm`). The response includes `signingSecret` **only on creation** — store it securely.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "network",
+                  "contractAddress",
+                  "webhookUrl"
+                ],
+                "properties": {
+                  "network": {
+                    "type": "string",
+                    "enum": [
+                      "ATC",
+                      "BSC",
+                      "ETH",
+                      "BASE",
+                      "POL",
+                      "SOL",
+                      "LISK"
+                    ]
+                  },
+                  "contractAddress": {
+                    "type": "string",
+                    "description": "Contract to watch (1–128 chars)."
+                  },
+                  "webhookUrl": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "HTTPS URL to deliver events to."
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Catalog keys to subscribe to (each 1–64 chars)."
+                  }
+                }
+              },
+              "example": {
+                "network": "BASE",
+                "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                "webhookUrl": "https://api.merchant.example/webhooks/indexer",
+                "events": [
+                  "transfer",
+                  "burn"
+                ]
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Created",
             "content": {
               "application/json": {
                 "schema": {
@@ -812,60 +720,45 @@
                 },
                 "example": {
                   "status": true,
-                  "message": "Plans retrieved successfully",
-                  "data": [
-                    {
-                      "id": 1,
-                      "name": "Starter",
-                      "description": "Entry tier for small projects",
-                      "isActive": true,
-                      "type": "SUBSCRIPTION",
-                      "productId": 101,
-                      "priceMonthly": 5000,
-                      "creditRate": {},
-                      "planQuotas": [
-                        {
-                          "id": "2b1f0a9c-1111-4a22-8c33-aa0011223344",
-                          "planId": 1,
-                          "metric": "PROJECTS",
-                          "limitValue": 3,
-                          "windowsSeconds": null
-                        },
-                        {
-                          "id": "2b1f0a9c-2222-4a22-8c33-aa0011223344",
-                          "planId": 1,
-                          "metric": "API_CALLS",
-                          "limitValue": 100000,
-                          "windowsSeconds": 2592000
-                        }
-                      ],
-                      "createdBy": "system",
-                      "createdAt": "2026-01-15T09:00:00.000Z"
-                    },
-                    {
-                      "id": 2,
-                      "name": "Pay As You Go",
-                      "description": "Usage-based credits",
-                      "isActive": true,
-                      "type": "USAGE",
-                      "productId": 102,
-                      "priceMonthly": 0,
-                      "creditRate": {
-                        "API_CALLS": 0.5,
-                        "TOKEN_MINTS": 2
-                      },
-                      "planQuotas": [
-                        {
-                          "id": "2b1f0a9c-3333-4a22-8c33-aa0011223344",
-                          "planId": 2,
-                          "metric": "TOKEN_MINTS",
-                          "limitValue": null,
-                          "windowsSeconds": null
-                        }
-                      ],
-                      "createdBy": "system",
-                      "createdAt": "2026-02-01T11:30:00.000Z"
-                    }
+                  "message": "Indexer subscription created",
+                  "data": {
+                    "id": "665f0a3b2c1e4a0012ab34cd",
+                    "projectId": "proj_9f2c1a8e",
+                    "network": "BASE",
+                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                    "webhookUrl": "https://api.merchant.example/webhooks/indexer",
+                    "events": [
+                      "transfer",
+                      "burn"
+                    ],
+                    "status": "active",
+                    "createdBy": "proj_9f2c1a8e",
+                    "createdAt": "2026-07-01T10:22:31.004Z",
+                    "updatedAt": "2026-07-01T10:22:31.004Z",
+                    "lastDeliveryAt": "2026-07-03T08:14:02.771Z",
+                    "deliveredCount": 128,
+                    "failedCount": 3,
+                    "droppedCount": 0,
+                    "signingSecret": "whsec_3a9f8c2b1d7e4f60a5c8e9b2d1f4a7c0",
+                    "secretWarning": "Store this signing secret securely; it will not be shown again. Use it to verify the X-Indexer-Signature header."
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Validation failed",
+                  "errors": [
+                    "network: Invalid enum value",
+                    "webhookUrl: Invalid url"
                   ]
                 }
               }
@@ -878,120 +771,27 @@
                 "schema": {
                   "type": "object"
                 },
-                "example": {
-                  "status": false,
-                  "message": "Authorization token is missing or malformed."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/subscriptions": {
-      "get": {
-        "tags": [
-          "Subscriptions"
-        ],
-        "summary": "List my subscriptions",
-        "operationId": "listSubscriptions",
-        "description": "Returns a paginated list of the calling project's subscriptions. Requires a token carrying project + business context.",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 1
-            },
-            "description": "1-based page number."
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 20
-            },
-            "description": "Items per page (max 100)."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
                 "examples": {
-                  "200_Subscriptions_retrieved_successfully": {
-                    "summary": "200 — Subscriptions retrieved successfully",
+                  "401_Unauthorized_missing_token": {
+                    "summary": "401 Unauthorized – missing token",
                     "value": {
-                      "status": true,
-                      "message": "Subscriptions retrieved successfully",
-                      "data": {
-                        "items": [
-                          {
-                            "id": "9f1d6c2e-3b4a-4d8e-8c1a-2f6b9a0c5d11",
-                            "projectId": "3c9a7b10-44de-4f0a-9c2e-1a2b3c4d5e6f",
-                            "businessId": "42",
-                            "planId": 1,
-                            "billingCycle": "MONTHLY",
-                            "status": "ACTIVE",
-                            "subscriptionType": "EXTERNAL",
-                            "startDate": "2026-06-01T00:00:00.000Z",
-                            "endDate": "2026-07-01T00:00:00.000Z",
-                            "autoRenew": true,
-                            "creditAmount": null,
-                            "paymentRef": "pay_ref_7f3a9c",
-                            "createdBy": "system",
-                            "createdAt": "2026-06-01T08:15:22.000Z",
-                            "updatedAt": "2026-06-01T08:15:22.000Z"
-                          },
-                          {
-                            "id": "5a2e8b41-7c9d-4f12-a3b6-9d0e1f2a3b4c",
-                            "projectId": "7b1c2d3e-55ff-4a0b-8c1d-2e3f4a5b6c7d",
-                            "businessId": "42",
-                            "planId": 2,
-                            "billingCycle": null,
-                            "status": "ACTIVE",
-                            "subscriptionType": "EXTERNAL",
-                            "startDate": "2026-05-20T00:00:00.000Z",
-                            "endDate": null,
-                            "autoRenew": false,
-                            "creditAmount": 1500,
-                            "paymentRef": "pay_ref_2b8d1e",
-                            "createdBy": "system",
-                            "createdAt": "2026-05-20T10:42:00.000Z",
-                            "updatedAt": "2026-06-10T14:03:11.000Z"
-                          }
-                        ],
-                        "total": 2,
-                        "page": 1,
-                        "pageSize": 20
-                      }
+                      "status": false,
+                      "message": "Authorization token is missing or malformed."
                     }
                   },
-                  "200_No_subscriptions_found": {
-                    "summary": "200 — No subscriptions found",
+                  "401_Unauthorized_expired_token": {
+                    "summary": "401 Unauthorized – expired token",
                     "value": {
-                      "status": true,
-                      "message": "No subscriptions found",
-                      "data": {
-                        "items": [],
-                        "total": 0,
-                        "page": 1,
-                        "pageSize": 20
-                      }
+                      "status": false,
+                      "message": "Token has expired"
                     }
                   }
                 }
               }
             }
           },
-          "401": {
-            "description": "Unauthorized",
+          "402": {
+            "description": "Payment required",
             "content": {
               "application/json": {
                 "schema": {
@@ -999,7 +799,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Token is missing project or business context"
+                  "message": "No subscription found for this product's plan"
                 }
               }
             }
@@ -1013,7 +813,149 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Test tokens are not allowed, please use your live api key."
+                  "message": "Capability indexer.subscribe.evm not granted"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 30
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Indexer"
+        ],
+        "summary": "List subscriptions",
+        "operationId": "listIndexerSubscriptions",
+        "description": "Lists the project's subscriptions. Requires `indexer.subscription.list`.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            },
+            "description": "Page number."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            },
+            "description": "Page size (max 200)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "Indexer subscriptions",
+                  "data": {
+                    "data": [
+                      {
+                        "id": "665f0a3b2c1e4a0012ab34cd",
+                        "projectId": "proj_9f2c1a8e",
+                        "network": "BASE",
+                        "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                        "webhookUrl": "https://api.merchant.example/webhooks/indexer",
+                        "events": [
+                          "transfer",
+                          "burn"
+                        ],
+                        "status": "active",
+                        "createdBy": "proj_9f2c1a8e",
+                        "createdAt": "2026-07-01T10:22:31.004Z",
+                        "updatedAt": "2026-07-01T10:22:31.004Z",
+                        "lastDeliveryAt": "2026-07-03T08:14:02.771Z",
+                        "deliveredCount": 128,
+                        "failedCount": 3,
+                        "droppedCount": 0
+                      }
+                    ],
+                    "meta": {
+                      "total": 1,
+                      "page": 1,
+                      "limit": 20,
+                      "totalPages": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "401_Unauthorized_missing_token": {
+                    "summary": "401 Unauthorized – missing token",
+                    "value": {
+                      "status": false,
+                      "message": "Authorization token is missing or malformed."
+                    }
+                  },
+                  "401_Unauthorized_expired_token": {
+                    "summary": "401 Unauthorized – expired token",
+                    "value": {
+                      "status": false,
+                      "message": "Token has expired"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Capability indexer.subscribe.evm not granted"
                 }
               }
             }
@@ -1036,17 +978,17 @@
         }
       }
     },
-    "/v1/subscriptions/{subscriptionId}": {
+    "/v1/indexer/subscriptions/{id}": {
       "get": {
         "tags": [
-          "Subscriptions"
+          "Indexer"
         ],
-        "summary": "Get my subscription",
-        "operationId": "getSubscription",
-        "description": "Returns a single subscription owned by the calling project. Returns `404` if it does not exist or is not owned by your project.",
+        "summary": "Get subscription",
+        "operationId": "getIndexerSubscription",
+        "description": "Fetches one subscription. Requires `indexer.subscription.read`.",
         "parameters": [
           {
-            "name": "subscriptionId",
+            "name": "id",
             "in": "path",
             "required": true,
             "schema": {
@@ -1065,23 +1007,25 @@
                 },
                 "example": {
                   "status": true,
-                  "message": "Subscription retrieved successfully",
+                  "message": "Indexer subscription",
                   "data": {
-                    "id": "9f1d6c2e-3b4a-4d8e-8c1a-2f6b9a0c5d11",
-                    "projectId": "3c9a7b10-44de-4f0a-9c2e-1a2b3c4d5e6f",
-                    "businessId": "42",
-                    "planId": 1,
-                    "billingCycle": "MONTHLY",
-                    "status": "ACTIVE",
-                    "subscriptionType": "EXTERNAL",
-                    "startDate": "2026-06-01T00:00:00.000Z",
-                    "endDate": "2026-07-01T00:00:00.000Z",
-                    "autoRenew": true,
-                    "creditAmount": null,
-                    "paymentRef": "pay_ref_7f3a9c",
-                    "createdBy": "system",
-                    "createdAt": "2026-06-01T08:15:22.000Z",
-                    "updatedAt": "2026-06-01T08:15:22.000Z"
+                    "id": "665f0a3b2c1e4a0012ab34cd",
+                    "projectId": "proj_9f2c1a8e",
+                    "network": "BASE",
+                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                    "webhookUrl": "https://api.merchant.example/webhooks/indexer",
+                    "events": [
+                      "transfer",
+                      "burn"
+                    ],
+                    "status": "active",
+                    "createdBy": "proj_9f2c1a8e",
+                    "createdAt": "2026-07-01T10:22:31.004Z",
+                    "updatedAt": "2026-07-01T10:22:31.004Z",
+                    "lastDeliveryAt": "2026-07-03T08:14:02.771Z",
+                    "deliveredCount": 128,
+                    "failedCount": 3,
+                    "droppedCount": 0
                   }
                 }
               }
@@ -1094,9 +1038,49 @@
                 "schema": {
                   "type": "object"
                 },
+                "examples": {
+                  "401_Unauthorized_missing_token": {
+                    "summary": "401 Unauthorized – missing token",
+                    "value": {
+                      "status": false,
+                      "message": "Authorization token is missing or malformed."
+                    }
+                  },
+                  "401_Unauthorized_expired_token": {
+                    "summary": "401 Unauthorized – expired token",
+                    "value": {
+                      "status": false,
+                      "message": "Token has expired"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
                 "example": {
                   "status": false,
-                  "message": "Invalid token"
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Capability indexer.subscribe.evm not granted"
                 }
               }
             }
@@ -1110,7 +1094,625 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Subscription not found"
+                  "message": "Indexer subscription not found"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 30
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Indexer"
+        ],
+        "summary": "Update subscription",
+        "operationId": "updateIndexerSubscription",
+        "description": "Updates a subscription's webhook, events, or status. At least one field is required. Requires `indexer.subscription.update`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Subscription id."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "properties": {
+                  "webhookUrl": {
+                    "type": "string",
+                    "format": "uri",
+                    "description": "New HTTPS URL."
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Replacement event keys (≥1)."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "paused"
+                    ],
+                    "description": "Use Delete for removal."
+                  }
+                }
+              },
+              "example": {
+                "webhookUrl": "https://api.merchant.example/webhooks/indexer-v2",
+                "events": [
+                  "transfer"
+                ],
+                "status": "paused"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "Indexer subscription updated",
+                  "data": {
+                    "id": "665f0a3b2c1e4a0012ab34cd",
+                    "projectId": "proj_9f2c1a8e",
+                    "network": "BASE",
+                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                    "webhookUrl": "https://api.merchant.example/webhooks/indexer-v2",
+                    "events": [
+                      "transfer"
+                    ],
+                    "status": "paused",
+                    "createdBy": "proj_9f2c1a8e",
+                    "createdAt": "2026-07-01T10:22:31.004Z",
+                    "updatedAt": "2026-07-01T10:22:31.004Z",
+                    "lastDeliveryAt": "2026-07-03T08:14:02.771Z",
+                    "deliveredCount": 128,
+                    "failedCount": 3,
+                    "droppedCount": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Validation failed",
+                  "errors": [
+                    "(root): Provide at least one field to update"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "401_Unauthorized_missing_token": {
+                    "summary": "401 Unauthorized – missing token",
+                    "value": {
+                      "status": false,
+                      "message": "Authorization token is missing or malformed."
+                    }
+                  },
+                  "401_Unauthorized_expired_token": {
+                    "summary": "401 Unauthorized – expired token",
+                    "value": {
+                      "status": false,
+                      "message": "Token has expired"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Capability indexer.subscribe.evm not granted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Indexer subscription not found"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 30
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Indexer"
+        ],
+        "summary": "Delete subscription",
+        "operationId": "deleteIndexerSubscription",
+        "description": "Soft-deletes a subscription (sets `status` to `deleted`; deliveries stop). Requires `indexer.subscription.delete`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Subscription id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "Indexer subscription deleted",
+                  "data": {
+                    "id": "665f0a3b2c1e4a0012ab34cd",
+                    "projectId": "proj_9f2c1a8e",
+                    "network": "BASE",
+                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                    "webhookUrl": "https://api.merchant.example/webhooks/indexer",
+                    "events": [
+                      "transfer",
+                      "burn"
+                    ],
+                    "status": "deleted",
+                    "createdBy": "proj_9f2c1a8e",
+                    "createdAt": "2026-07-01T10:22:31.004Z",
+                    "updatedAt": "2026-07-01T10:22:31.004Z",
+                    "lastDeliveryAt": "2026-07-03T08:14:02.771Z",
+                    "deliveredCount": 128,
+                    "failedCount": 3,
+                    "droppedCount": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "401_Unauthorized_missing_token": {
+                    "summary": "401 Unauthorized – missing token",
+                    "value": {
+                      "status": false,
+                      "message": "Authorization token is missing or malformed."
+                    }
+                  },
+                  "401_Unauthorized_expired_token": {
+                    "summary": "401 Unauthorized – expired token",
+                    "value": {
+                      "status": false,
+                      "message": "Token has expired"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Capability indexer.subscribe.evm not granted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Indexer subscription not found"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 30
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/indexer/subscriptions/{id}/rotate-secret": {
+      "post": {
+        "tags": [
+          "Indexer"
+        ],
+        "summary": "Rotate signing secret",
+        "operationId": "rotateSigningSecret",
+        "description": "Generates a new signing secret and invalidates the old one. Requires `indexer.subscription.rotate_secret`. The response includes the new `signingSecret` once.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Subscription id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "Signing secret rotated",
+                  "data": {
+                    "id": "665f0a3b2c1e4a0012ab34cd",
+                    "projectId": "proj_9f2c1a8e",
+                    "network": "BASE",
+                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                    "webhookUrl": "https://api.merchant.example/webhooks/indexer",
+                    "events": [
+                      "transfer",
+                      "burn"
+                    ],
+                    "status": "active",
+                    "createdBy": "proj_9f2c1a8e",
+                    "createdAt": "2026-07-01T10:22:31.004Z",
+                    "updatedAt": "2026-07-01T10:22:31.004Z",
+                    "lastDeliveryAt": "2026-07-03T08:14:02.771Z",
+                    "deliveredCount": 128,
+                    "failedCount": 3,
+                    "droppedCount": 0,
+                    "signingSecret": "whsec_3a9f8c2b1d7e4f60a5c8e9b2d1f4a7c0",
+                    "secretWarning": "Store this signing secret securely; it will not be shown again. Use it to verify the X-Indexer-Signature header."
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "401_Unauthorized_missing_token": {
+                    "summary": "401 Unauthorized – missing token",
+                    "value": {
+                      "status": false,
+                      "message": "Authorization token is missing or malformed."
+                    }
+                  },
+                  "401_Unauthorized_expired_token": {
+                    "summary": "401 Unauthorized – expired token",
+                    "value": {
+                      "status": false,
+                      "message": "Token has expired"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Capability indexer.subscribe.evm not granted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Indexer subscription not found"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 30
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/indexer/events": {
+      "get": {
+        "tags": [
+          "Indexer"
+        ],
+        "summary": "List event catalog",
+        "operationId": "listEventCatalog",
+        "description": "Returns the catalog of subscribable event keys. Requires `indexer.subscription.list`.",
+        "parameters": [
+          {
+            "name": "family",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "EVM",
+                "SOL"
+              ]
+            },
+            "description": "Filter by family. Omit for all families."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "Event catalog",
+                  "data": [
+                    {
+                      "key": "transfer",
+                      "family": "EVM",
+                      "kind": "onchain",
+                      "label": "ERC-20 Transfer",
+                      "signature": "Transfer(address,address,uint256)"
+                    },
+                    {
+                      "key": "burn",
+                      "family": "EVM",
+                      "kind": "derived",
+                      "label": "Token Burn",
+                      "signature": "Transfer(address,address,uint256)"
+                    },
+                    {
+                      "key": "mint",
+                      "family": "EVM",
+                      "kind": "derived",
+                      "label": "Token Mint",
+                      "signature": "Transfer(address,address,uint256)"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "401_Unauthorized_missing_token": {
+                    "summary": "401 Unauthorized – missing token",
+                    "value": {
+                      "status": false,
+                      "message": "Authorization token is missing or malformed."
+                    }
+                  },
+                  "401_Unauthorized_expired_token": {
+                    "summary": "401 Unauthorized – expired token",
+                    "value": {
+                      "status": false,
+                      "message": "Token has expired"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Capability indexer.subscribe.evm not granted"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 30
                 }
               }
             }
@@ -1125,7 +1727,19 @@
         ],
         "summary": "Generate wallets",
         "operationId": "generateWallets",
-        "description": "Derives one or more new addresses on the business HD tree. Requires `wallet.hd.generate`.",
+        "description": "Derives one or more new addresses on the business HD tree. Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1166,12 +1780,46 @@
                 },
                 "example": {
                   "status": true,
-                  "message": "Wallet generated successfully",
-                  "data": {
-                    "address": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
-                    "chainType": "EVM",
-                    "isActive": true,
-                    "addressIndex": 0
+                  "message": "Wallets generated successfully",
+                  "data": [
+                    {
+                      "address": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+                      "chainType": "EVM",
+                      "isActive": true,
+                      "addressIndex": 10
+                    },
+                    {
+                      "address": "0x9e1d5B0F3aA4C2e88b7B1c2D3E4F5a6B7c8D9e0F",
+                      "chainType": "EVM",
+                      "isActive": true,
+                      "addressIndex": 11
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "400_Validation_error": {
+                    "summary": "400 Validation error",
+                    "value": {
+                      "status": false,
+                      "message": "chainType: Invalid enum value. Expected 'EVM' | 'SOLANA' | 'XBN' | 'TRON'"
+                    }
+                  },
+                  "400_Idempotency_Key_required": {
+                    "summary": "400 Idempotency-Key required",
+                    "value": {
+                      "status": false,
+                      "message": "Idempotency-Key header is required"
+                    }
                   }
                 }
               }
@@ -1190,11 +1838,92 @@
                 }
               }
             }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.hd.generate not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Idempotency-Key was already used with a different request body"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "429_Quota_exceeded": {
+                    "summary": "429 Quota exceeded",
+                    "value": {
+                      "status": false,
+                      "message": "Plan quota exceeded for wallet.hd.generate: limit 100 (lifetime), current usage 100, requested 2. Upgrade your plan to continue."
+                    }
+                  },
+                  "429_Too_Many_Requests_throttled": {
+                    "summary": "429 Too Many Requests – throttled",
+                    "value": {
+                      "status": false,
+                      "message": "Too many requests. Please try again later.",
+                      "retryAfter": 60
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
-    "/v1/wallet/hd/": {
+    "/v1/wallet/hd": {
       "get": {
         "tags": [
           "Wallet"
@@ -1255,32 +1984,88 @@
                   "message": "Wallets fetched successfully",
                   "data": [
                     {
-                      "id": "9f1c2b3a-4d5e-6f70-8a9b-0c1d2e3f4a5b",
-                      "businessName": "Acme Liquidity Ltd",
-                      "address": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
+                      "id": "b3d9c1e2-4f6a-4c8b-9e2a-1d2c3b4a5f60",
+                      "businessName": "Acme Payments Ltd",
+                      "address": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
                       "chainType": "EVM",
-                      "purpose": "general",
-                      "derivationPath": "m/44'/60'/0'/0/0",
-                      "addressIndex": 0,
+                      "purpose": "deposit",
+                      "derivationPath": "m/44'/60'/0'/0/12",
+                      "addressIndex": 12,
                       "isActive": true,
-                      "createdAt": "2026-06-17T10:15:30.000Z",
-                      "deactivatedAt": null,
-                      "metadata": null
-                    },
-                    {
-                      "id": "a1b2",
-                      "businessName": "Acme Liquidity Ltd",
-                      "address": "0x7C2dE5f3A9b8C7d6E5f4B3a2C1d0E9f8A7b6C5d3",
-                      "chainType": "EVM",
-                      "purpose": "general",
-                      "derivationPath": "m/44'/60'/0'/0/0",
-                      "addressIndex": 1,
-                      "isActive": true,
-                      "createdAt": "2026-06-17T10:15:30.000Z",
+                      "createdAt": "2026-06-20T09:11:04.211Z",
                       "deactivatedAt": null,
                       "metadata": null
                     }
                   ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.hd.read not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
                 }
               }
             }
@@ -1327,6 +2112,75 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.hd.read not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
+                }
+              }
+            }
           }
         }
       }
@@ -1353,6 +2207,75 @@
                   "data": {
                     "enabled": true
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.hd.read not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
                 }
               }
             }
@@ -1403,18 +2326,46 @@
                   "status": true,
                   "message": "Wallet fetched successfully",
                   "data": {
-                    "id": "9f1c2b3a-4d5e-6f70-8a9b-0c1d2e3f4a5b",
-                    "businessName": "Acme Liquidity Ltd",
-                    "address": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
+                    "id": "b3d9c1e2-4f6a-4c8b-9e2a-1d2c3b4a5f60",
+                    "businessName": "Acme Payments Ltd",
+                    "address": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
                     "chainType": "EVM",
-                    "purpose": "general",
-                    "derivationPath": "m/44'/60'/0'/0/0",
-                    "addressIndex": 0,
+                    "purpose": "deposit",
+                    "derivationPath": "m/44'/60'/0'/0/12",
+                    "addressIndex": 12,
                     "isActive": true,
-                    "createdAt": "2026-06-17T10:15:30.000Z",
+                    "createdAt": "2026-06-20T09:11:04.211Z",
                     "deactivatedAt": null,
                     "metadata": null
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
                 }
               }
             }
@@ -1426,9 +2377,28 @@
                 "schema": {
                   "type": "object"
                 },
-                "example": {
-                  "status": false,
-                  "message": "Unauthorized: Cannot access wallet from other business"
+                "examples": {
+                  "403_Forbidden_other_business": {
+                    "summary": "403 Forbidden – other business",
+                    "value": {
+                      "status": false,
+                      "message": "Unauthorized: Cannot access wallet from other business"
+                    }
+                  },
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.hd.read not granted"
+                    }
+                  }
                 }
               }
             }
@@ -1446,11 +2416,26 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
+                }
+              }
+            }
           }
         }
       }
     },
-    "/v1/wallet/hd/address-index/{index}": {
+    "/v1/wallet/hd/address-index/{addressIndex}": {
       "get": {
         "tags": [
           "Wallet"
@@ -1460,7 +2445,7 @@
         "description": "Fetches a wallet by its HD `addressIndex`. Requires `wallet.hd.read`.",
         "parameters": [
           {
-            "name": "index",
+            "name": "addressIndex",
             "in": "path",
             "required": true,
             "schema": {
@@ -1493,15 +2478,15 @@
                   "status": true,
                   "message": "Wallet fetched successfully",
                   "data": {
-                    "id": "9f1c2b3a-4d5e-6f70-8a9b-0c1d2e3f4a5b",
-                    "businessName": "Acme Liquidity Ltd",
-                    "address": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
+                    "id": "b3d9c1e2-4f6a-4c8b-9e2a-1d2c3b4a5f60",
+                    "businessName": "Acme Payments Ltd",
+                    "address": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
                     "chainType": "EVM",
-                    "purpose": "general",
-                    "derivationPath": "m/44'/60'/0'/0/0",
-                    "addressIndex": 0,
+                    "purpose": "deposit",
+                    "derivationPath": "m/44'/60'/0'/0/12",
+                    "addressIndex": 12,
                     "isActive": true,
-                    "createdAt": "2026-06-17T10:15:30.000Z",
+                    "createdAt": "2026-06-20T09:11:04.211Z",
                     "deactivatedAt": null,
                     "metadata": null
                   }
@@ -1516,9 +2501,104 @@
                 "schema": {
                   "type": "object"
                 },
+                "examples": {
+                  "400_Bad_addressIndex": {
+                    "summary": "400 Bad addressIndex",
+                    "value": {
+                      "status": false,
+                      "message": "addressIndex must be a non-negative integer"
+                    }
+                  },
+                  "400_chainType_required": {
+                    "summary": "400 chainType required",
+                    "value": {
+                      "status": false,
+                      "message": "chainType is required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
                 "example": {
                   "status": false,
-                  "message": "addressIndex must be a non-negative integer"
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.hd.read not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Wallet not found"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
                 }
               }
             }
@@ -1604,14 +2684,15 @@
               },
               "example": {
                 "chainType": "EVM",
-                "addressIndex": 0,
+                "addressIndex": 12,
                 "chainId": 8453,
-                "network": "MAINNET",
                 "transaction": {
-                  "to": "0x9bF2a1C0d3E4f5A6b7C8d9E0f1A2b3C4d5E6f7A8",
-                  "value": "0",
-                  "data": "0xa9059cbb"
-                }
+                  "to": "0x2222222222222222222222222222222222222222",
+                  "value": "0x0",
+                  "data": "0xa9059cbb0000000000000000000000002222222222222222222222222222222222222222000000000000000000000000000000000000000000000000000000000ee6b280",
+                  "gasLimit": "0x11170"
+                },
+                "cNGN": true
               }
             }
           }
@@ -1628,13 +2709,36 @@
                   "status": true,
                   "message": "Transaction signed successfully",
                   "data": {
-                    "txHash": "0x5d2e8f3a1b4c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e",
-                    "gasUsed": "52000",
-                    "feeWei": "420000000000000",
-                    "from": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
-                    "relayer": "0xPaymaster0000000000000000000000000000001",
-                    "forwarder": "0xForwarder000000000000000000000000000000a"
+                    "signedTransaction": "0x02f8b18221058084...c0a0e1"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "chainId: chainId is required when addressIndex is provided"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
                 }
               }
             }
@@ -1648,7 +2752,48 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Insufficient balance: estimated gas requires $0.0123 but only $0.0000 is available"
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.hd.sign not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
                 }
               }
             }
@@ -1673,6 +2818,13 @@
               "type": "string"
             },
             "description": "Wallet id (UUID) to deactivate."
+          },
+          {
+            "name": "chainType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1685,7 +2837,36 @@
                 },
                 "example": {
                   "status": true,
-                  "message": "Wallet deactivated successfully"
+                  "message": "Wallet deactivated successfully",
+                  "data": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
                 }
               }
             }
@@ -1697,9 +2878,43 @@
                 "schema": {
                   "type": "object"
                 },
+                "examples": {
+                  "403_Forbidden_other_business": {
+                    "summary": "403 Forbidden – other business",
+                    "value": {
+                      "status": false,
+                      "message": "Unauthorized: Cannot deactivate wallet from other business"
+                    }
+                  },
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.hd.deactivate not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
                 "example": {
                   "status": false,
-                  "message": "Unauthorized: Cannot deactivate wallet from other business"
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
                 }
               }
             }
@@ -1707,7 +2922,67 @@
         }
       }
     },
-    "/v1/wallet/transaction/": {
+    "/v1/wallet/rpc/chains": {
+      "get": {
+        "tags": [
+          "Wallet"
+        ],
+        "summary": "Get supported chains",
+        "operationId": "getSupportedChains",
+        "description": "Lists the chains the platform can sign and broadcast on.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "Supported chains retrieved",
+                  "data": [
+                    {
+                      "chainType": "EVM",
+                      "name": "Base Mainnet",
+                      "chainId": 8453,
+                      "network": "MAINNET"
+                    },
+                    {
+                      "chainType": "EVM",
+                      "name": "BSC Mainnet",
+                      "chainId": 56,
+                      "network": "MAINNET"
+                    },
+                    {
+                      "chainType": "SOLANA",
+                      "name": "Solana Mainnet",
+                      "chainId": null,
+                      "network": "MAINNET"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/wallet/transaction": {
       "post": {
         "tags": [
           "Wallet"
@@ -1741,8 +3016,15 @@
                 ],
                 "properties": {
                   "fromAddress": {
-                    "type": "integer",
-                    "description": "HD `addressIndex` of the sending wallet."
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ],
+                    "description": "Sending wallet — either a complete wallet address (e.g. `0x71C7…976F`) or its HD `addressIndex` (e.g. `12`)."
                   },
                   "toAddress": {
                     "type": "string",
@@ -1766,29 +3048,36 @@
                   "tokenAddress": {
                     "type": "string",
                     "description": "ERC-20 token contract. Omit for a native transfer."
+                  },
+                  "cNGN": {
+                    "type": "boolean",
+                    "description": "Optional. Set to `true` to transfer cNGN. Defaults to `false`."
                   }
                 }
               },
               "examples": {
-                "Initiate_Transfer": {
-                  "summary": "Initiate Transfer",
+                "byAddressIndex": {
+                  "summary": "From HD addressIndex",
                   "value": {
-                    "fromAddress": 0,
-                    "toAddress": "0x9bF2a1C0d3E4f5A6b7C8d9E0f1A2b3C4d5E6f7A8",
-                    "amount": "1000000",
+                    "fromAddress": 12,
+                    "toAddress": "0x2222222222222222222222222222222222222222",
+                    "amount": "150.00",
                     "chainType": "EVM",
                     "chainId": 8453,
-                    "tokenAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+                    "network": "MAINNET",
+                    "cNGN": true
                   }
                 },
-                "Initiate_Transfer_Testnet_gas_sponsored": {
-                  "summary": "Initiate Transfer (Testnet, gas sponsored)",
+                "byAddress": {
+                  "summary": "From full wallet address",
                   "value": {
-                    "fromAddress": 0,
-                    "toAddress": "0x9bF2a1C0d3E4f5A6b7C8d9E0f1A2b3C4d5E6f7A8",
-                    "amount": "1000000",
+                    "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+                    "toAddress": "0x2222222222222222222222222222222222222222",
+                    "amount": "150.00",
                     "chainType": "EVM",
-                    "chainId": 84532
+                    "chainId": 8453,
+                    "network": "MAINNET",
+                    "cNGN": true
                   }
                 }
               }
@@ -1803,35 +3092,61 @@
                 "schema": {
                   "type": "object"
                 },
-                "examples": {
-                  "Transfer_submitted_successfully": {
-                    "summary": "Transfer submitted successfully",
-                    "value": {
-                      "status": true,
-                      "message": "Transfer submitted successfully",
-                      "data": {
-                        "id": "c7e0a9b8-1234-4abc-9def-0123456789ab",
-                        "type": "TRANSFER",
-                        "chainType": "EVM",
-                        "network": "MAINNET",
-                        "chainId": 8453,
-                        "signerType": "BUSINESS_HD",
-                        "fromAddress": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
-                        "addressIndex": 0,
-                        "toAddress": "0x9bF2a1C0d3E4f5A6b7C8d9E0f1A2b3C4d5E6f7A8",
-                        "amount": "1000000",
-                        "tokenAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                        "data": null,
-                        "value": null,
-                        "txHash": "0x5d2e8f3a1b4c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e",
-                        "status": "COMPLETED",
-                        "gasUsed": "52000",
-                        "feeWei": "420000000000000",
-                        "createdAt": "2026-06-17T10:20:00.000Z",
-                        "updatedAt": "2026-06-17T10:20:08.000Z"
-                      }
-                    }
+                "example": {
+                  "status": true,
+                  "message": "Transfer submitted successfully",
+                  "data": {
+                    "id": "9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9",
+                    "type": "TRANSFER",
+                    "chainType": "EVM",
+                    "network": "MAINNET",
+                    "chainId": 8453,
+                    "signerType": "HD_WALLET",
+                    "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+                    "addressIndex": 12,
+                    "toAddress": "0x2222222222222222222222222222222222222222",
+                    "amount": "150.00",
+                    "valueUsd": "150.00",
+                    "tokenAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                    "data": null,
+                    "value": null,
+                    "txHash": "0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd",
+                    "status": "COMPLETED",
+                    "gasUsed": "70152",
+                    "feeWei": "12030000000000",
+                    "explorerUrl": "https://basescan.org",
+                    "explorerTxUrl": "https://basescan.org/tx/0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd",
+                    "createdAt": "2026-07-03T08:14:02.771Z",
+                    "updatedAt": "2026-07-03T08:14:09.010Z"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "chainId: chainId is required for EVM transfers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
                 }
               }
             }
@@ -1843,9 +3158,61 @@
                 "schema": {
                   "type": "object"
                 },
+                "examples": {
+                  "402_Payment_Required_insufficient_balance": {
+                    "summary": "402 Payment Required – insufficient balance",
+                    "value": {
+                      "status": false,
+                      "message": "Insufficient balance to cover the gas fee for this transfer"
+                    }
+                  },
+                  "402_Payment_Required_no_active_subscription": {
+                    "summary": "402 Payment Required – no active subscription",
+                    "value": {
+                      "status": false,
+                      "message": "No subscription found for this product's plan"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.transfer.create not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
                 "example": {
                   "status": false,
-                  "message": "Insufficient balance: estimated gas requires $0.0123 but only $0.0000 is available"
+                  "message": "No active RPC config found for chain"
                 }
               }
             }
@@ -1861,26 +3228,45 @@
                   "status": false,
                   "message": "Transfer failed",
                   "data": {
-                    "id": "c7e0a9b8-1234-4abc-9def-0123456789ab",
+                    "id": "9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9",
                     "type": "TRANSFER",
                     "chainType": "EVM",
                     "network": "MAINNET",
                     "chainId": 8453,
-                    "signerType": "BUSINESS_HD",
-                    "fromAddress": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
-                    "addressIndex": 0,
-                    "toAddress": "0x9bF2a1C0d3E4f5A6b7C8d9E0f1A2b3C4d5E6f7A8",
-                    "amount": "1000000",
+                    "signerType": "HD_WALLET",
+                    "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+                    "addressIndex": 12,
+                    "toAddress": "0x2222222222222222222222222222222222222222",
+                    "amount": "150.00",
+                    "valueUsd": "150.00",
                     "tokenAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
                     "data": null,
                     "value": null,
-                    "txHash": "0x5d2e8f3a1b4c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e",
-                    "status": "COMPLETED",
-                    "gasUsed": "52000",
-                    "feeWei": "420000000000000",
-                    "createdAt": "2026-06-17T10:20:00.000Z",
-                    "updatedAt": "2026-06-17T10:20:08.000Z"
+                    "txHash": null,
+                    "status": "FAILED",
+                    "gasUsed": null,
+                    "feeWei": null,
+                    "explorerUrl": "https://basescan.org",
+                    "explorerTxUrl": null,
+                    "createdAt": "2026-07-03T08:14:02.771Z",
+                    "updatedAt": "2026-07-03T08:14:09.010Z",
+                    "error": "execution reverted: transfer amount exceeds balance"
                   }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
                 }
               }
             }
@@ -1894,7 +3280,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Unable to price gas fee right now, please retry shortly: upstream timeout"
+                  "message": "Gas price could not be determined; transfer rejected"
                 }
               }
             }
@@ -1964,50 +3350,32 @@
                   "data": {
                     "items": [
                       {
-                        "id": "c7e0a9b8-1234-4abc-9def-0123456789ab",
+                        "id": "9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9",
                         "type": "TRANSFER",
                         "chainType": "EVM",
                         "network": "MAINNET",
                         "chainId": 8453,
-                        "signerType": "BUSINESS_HD",
-                        "fromAddress": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
-                        "addressIndex": 0,
-                        "toAddress": "0x9bF2a1C0d3E4f5A6b7C8d9E0f1A2b3C4d5E6f7A8",
-                        "amount": "1000000",
+                        "signerType": "HD_WALLET",
+                        "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+                        "addressIndex": 12,
+                        "toAddress": "0x2222222222222222222222222222222222222222",
+                        "amount": "150.00",
+                        "valueUsd": "150.00",
                         "tokenAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
                         "data": null,
                         "value": null,
-                        "txHash": "0x5d2e8f3a1b4c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e",
+                        "txHash": "0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd",
                         "status": "COMPLETED",
-                        "gasUsed": "52000",
-                        "feeWei": "420000000000000",
-                        "createdAt": "2026-06-17T10:20:00.000Z",
-                        "updatedAt": "2026-06-17T10:20:08.000Z"
-                      },
-                      {
-                        "id": "c7e0a9b8-1234-4abc-9def-0123456789ab",
-                        "type": "TRANSFER",
-                        "chainType": "EVM",
-                        "network": "MAINNET",
-                        "chainId": 8453,
-                        "signerType": "BUSINESS_HD",
-                        "fromAddress": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
-                        "addressIndex": 0,
-                        "toAddress": "0x9bF2a1C0d3E4f5A6b7C8d9E0f1A2b3C4d5E6f7A8",
-                        "amount": "1000000",
-                        "tokenAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                        "data": null,
-                        "value": null,
-                        "txHash": "0x5d2e8f3a1b4c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e",
-                        "status": "COMPLETED",
-                        "gasUsed": "52000",
-                        "feeWei": "420000000000000",
-                        "createdAt": "2026-06-17T10:20:00.000Z",
-                        "updatedAt": "2026-06-17T10:20:08.000Z"
+                        "gasUsed": "70152",
+                        "feeWei": "12030000000000",
+                        "explorerUrl": "https://basescan.org",
+                        "explorerTxUrl": "https://basescan.org/tx/0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd",
+                        "createdAt": "2026-07-03T08:14:02.771Z",
+                        "updatedAt": "2026-07-03T08:14:09.010Z"
                       }
                     ],
                     "pagination": {
-                      "total": 2,
+                      "total": 1,
                       "limit": 20,
                       "offset": 0,
                       "hasMore": false,
@@ -2017,11 +3385,80 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.transfer.read not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
+                }
+              }
+            }
           }
         }
       }
     },
-    "/v1/wallet/transaction/{transactionId}": {
+    "/v1/wallet/transaction/{id}": {
       "get": {
         "tags": [
           "Wallet"
@@ -2031,7 +3468,7 @@
         "description": "Fetches a single transaction record. Requires `wallet.transfer.read`.",
         "parameters": [
           {
-            "name": "transactionId",
+            "name": "id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2052,25 +3489,82 @@
                   "status": true,
                   "message": "Transaction retrieved",
                   "data": {
-                    "id": "c7e0a9b8-1234-4abc-9def-0123456789ab",
+                    "id": "9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9",
                     "type": "TRANSFER",
                     "chainType": "EVM",
                     "network": "MAINNET",
                     "chainId": 8453,
-                    "signerType": "BUSINESS_HD",
-                    "fromAddress": "0x3A1cF4e2B8D9a7C6e5F4b3A2c1D0e9F8a7B6c5D4",
-                    "addressIndex": 0,
-                    "toAddress": "0x9bF2a1C0d3E4f5A6b7C8d9E0f1A2b3C4d5E6f7A8",
-                    "amount": "1000000",
+                    "signerType": "HD_WALLET",
+                    "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+                    "addressIndex": 12,
+                    "toAddress": "0x2222222222222222222222222222222222222222",
+                    "amount": "150.00",
+                    "valueUsd": "150.00",
                     "tokenAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
                     "data": null,
                     "value": null,
-                    "txHash": "0x5d2e8f3a1b4c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e",
+                    "txHash": "0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd",
                     "status": "COMPLETED",
-                    "gasUsed": "52000",
-                    "feeWei": "420000000000000",
-                    "createdAt": "2026-06-17T10:20:00.000Z",
-                    "updatedAt": "2026-06-17T10:20:08.000Z"
+                    "gasUsed": "70152",
+                    "feeWei": "12030000000000",
+                    "explorerUrl": "https://basescan.org",
+                    "explorerTxUrl": "https://basescan.org/tx/0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd",
+                    "createdAt": "2026-07-03T08:14:02.771Z",
+                    "updatedAt": "2026-07-03T08:14:09.010Z"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
+                    }
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.transfer.read not granted"
+                    }
                   }
                 }
               }
@@ -2085,7 +3579,22 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Transaction c7e0a9b8 not found"
+                  "message": "Transaction not found"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
                 }
               }
             }
@@ -2093,7 +3602,7 @@
         }
       }
     },
-    "/v1/wallet/balance/": {
+    "/v1/wallet/balance": {
       "get": {
         "tags": [
           "Wallet"
@@ -2113,56 +3622,79 @@
                   "status": true,
                   "message": "Balance retrieved",
                   "data": {
-                    "balance": "125.482310",
+                    "balance": "482.55",
                     "currency": "USD",
-                    "updatedAt": "2026-06-17T10:20:08.000Z"
+                    "updatedAt": "2026-07-03T08:00:00.000Z"
                   }
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/v1/wallet/rpc/chains": {
-      "get": {
-        "tags": [
-          "Wallet"
-        ],
-        "summary": "Get supported chains",
-        "operationId": "getSupportedChains",
-        "description": "Lists the chains the platform can sign and broadcast on.",
-        "responses": {
-          "200": {
-            "description": "OK",
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object"
                 },
                 "example": {
-                  "status": true,
-                  "message": "Supported chains retrieved",
-                  "data": [
-                    {
-                      "chainType": "EVM",
-                      "name": "Base",
-                      "chainId": 8453,
-                      "network": "MAINNET"
-                    },
-                    {
-                      "chainType": "EVM",
-                      "name": "Base Sepolia",
-                      "chainId": 84532,
-                      "network": "TESTNET"
-                    },
-                    {
-                      "chainType": "SOLANA",
-                      "name": "Solana",
-                      "chainId": null,
-                      "network": "MAINNET"
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Payment required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "No subscription found for this product's plan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "403_Forbidden_test_token": {
+                    "summary": "403 Forbidden – test token",
+                    "value": {
+                      "status": false,
+                      "message": "Test tokens are not allowed, please use your live api key."
                     }
-                  ]
+                  },
+                  "403_Forbidden_capability_not_granted": {
+                    "summary": "403 Forbidden – capability not granted",
+                    "value": {
+                      "status": false,
+                      "message": "Capability wallet.balance.read not granted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 60
                 }
               }
             }
@@ -2170,26 +3702,66 @@
         }
       }
     },
-    "/v1/indexer/events": {
+    "/v1/payments": {
       "get": {
         "tags": [
-          "Indexer"
+          "Payments"
         ],
-        "summary": "List event catalog",
-        "operationId": "listEventCatalog",
-        "description": "Returns the catalog of subscribable event keys. Requires `indexer.subscription.list`.",
+        "summary": "List project payments",
+        "operationId": "listPayments",
+        "description": "Returns a paginated list of payments for the calling project, newest first.",
         "parameters": [
           {
-            "name": "family",
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            },
+            "description": "Page number."
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            },
+            "description": "Items per page (max 100)."
+          },
+          {
+            "name": "purpose",
             "in": "query",
             "schema": {
               "type": "string",
               "enum": [
-                "EVM",
-                "SOL"
+                "SUBSCRIPTION",
+                "WALLET_TOPUP"
               ]
             },
-            "description": "Filter by family. Omit for all families."
+            "description": "Filter by payment purpose."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "SUCCESS",
+                "FAILED",
+                "REFUNDED"
+              ]
+            },
+            "description": "Filter by payment status."
+          },
+          {
+            "name": "subscriptionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter by subscription id."
           }
         ],
         "responses": {
@@ -2202,26 +3774,519 @@
                 },
                 "example": {
                   "status": true,
-                  "message": "Event catalog",
+                  "message": "Payments retrieved successfully",
+                  "data": {
+                    "items": [
+                      {
+                        "id": "pay_01HZX8N2K9",
+                        "purpose": "SUBSCRIPTION",
+                        "status": "SUCCESS",
+                        "amount": 1500000,
+                        "currency": "NGN",
+                        "paymentRef": "sub_charge_9f2a1c",
+                        "subscriptionId": "9c3d5a7e-1b2c-4d5e-8f90-abcdef123456",
+                        "projectId": "66f0a1b2c3d4e5f601234567",
+                        "planId": 3,
+                        "billingCycle": "MONTHLY",
+                        "businessId": "42",
+                        "providerId": "prov_kora",
+                        "reference": "KPY-REF-0099",
+                        "amountUsd": "9.87",
+                        "description": "Pro plan — monthly",
+                        "createdBy": "system",
+                        "createdAt": "2026-06-01T09:15:00.000Z",
+                        "updatedAt": "2026-06-01T09:15:03.000Z"
+                      }
+                    ],
+                    "total": 1,
+                    "page": 1,
+                    "pageSize": 20
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Authorization token is missing or malformed."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Test tokens are not allowed, please use your live api key."
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Too many requests. Please try again later.",
+                  "retryAfter": 30
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/subscription/{subscriptionId}": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Get subscription payments",
+        "operationId": "listSubscriptionPayments",
+        "description": "Returns all payments tied to a single subscription (not paginated), newest first.",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The subscription id to fetch payments for."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "200_Subscription_payments_retrieved": {
+                    "summary": "200 — Subscription payments retrieved",
+                    "value": {
+                      "status": true,
+                      "message": "Subscription payments retrieved successfully",
+                      "data": [
+                        {
+                          "id": "pay_01HZX8N2K9",
+                          "purpose": "SUBSCRIPTION",
+                          "status": "SUCCESS",
+                          "amount": 1500000,
+                          "currency": "NGN",
+                          "paymentRef": "sub_charge_9f2a1c",
+                          "subscriptionId": "9c3d5a7e-1b2c-4d5e-8f90-abcdef123456",
+                          "projectId": "66f0a1b2c3d4e5f601234567",
+                          "planId": 3,
+                          "billingCycle": "MONTHLY",
+                          "businessId": "42",
+                          "providerId": "prov_kora",
+                          "reference": "KPY-REF-0099",
+                          "amountUsd": "9.87",
+                          "description": "Pro plan — monthly",
+                          "createdBy": "system",
+                          "createdAt": "2026-06-01T09:15:00.000Z",
+                          "updatedAt": "2026-06-01T09:15:03.000Z"
+                        }
+                      ]
+                    }
+                  },
+                  "200_No_payments_empty_list": {
+                    "summary": "200 — No payments (empty list)",
+                    "value": {
+                      "status": true,
+                      "message": "Subscription payments retrieved successfully",
+                      "data": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Token has expired"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/payments/subscribe": {
+      "post": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Create deposit account",
+        "operationId": "createDepositAccount",
+        "description": "Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind` — do not assume a field exists across both rails.",
+        "parameters": [
+          {
+            "name": "providerType",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "FIAT",
+                "STABLECOIN"
+              ]
+            },
+            "description": "Restrict settlement to one rail. Omit to mint an account for every active provider."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "purpose"
+                ],
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "WALLET_TOPUP",
+                      "SUBSCRIPTION"
+                    ],
+                    "description": "Settlement target for the funded account."
+                  },
+                  "amount": {
+                    "type": "number",
+                    "description": "Wallet top-up: positive amount in USD major units (e.g. `15` = $15). The account is bound to this exact amount."
+                  },
+                  "planId": {
+                    "type": "integer",
+                    "description": "Subscription: positive plan id to subscribe to."
+                  },
+                  "billingCycle": {
+                    "type": "string",
+                    "enum": [
+                      "MONTHLY",
+                      "YEARLY"
+                    ],
+                    "description": "Subscription: defaults to `MONTHLY`."
+                  },
+                  "subscriptionId": {
+                    "type": "string",
+                    "description": "Subscription: existing subscription to renew/charge."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "Free-text note (max 500 chars)."
+                  }
+                }
+              },
+              "example": {
+                "purpose": "SUBSCRIPTION",
+                "planId": 3,
+                "billingCycle": "MONTHLY",
+                "description": "Subscribe to Pro plan"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK — one account per active provider (empty for a free plan).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "description": "One account per active provider. Empty (`[]`) for a free ($0) plan.",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "title": "FiatAccount",
+                            "description": "Bank-transfer deposit account. Carries bank keys only.",
+                            "required": [
+                              "kind",
+                              "accountNumber",
+                              "accountName",
+                              "bankName",
+                              "bankCode"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "FIAT"
+                                ],
+                                "description": "Rail discriminant."
+                              },
+                              "accountNumber": {
+                                "type": "string",
+                                "description": "Virtual bank account number to pay into."
+                              },
+                              "accountName": {
+                                "type": "string",
+                                "description": "Account holder name."
+                              },
+                              "bankName": {
+                                "type": "string",
+                                "description": "Bank the account is held with."
+                              },
+                              "bankCode": {
+                                "type": "string",
+                                "description": "Bank code."
+                              },
+                              "reference": {
+                                "type": "string",
+                                "description": "Reference tying the funding to this account."
+                              },
+                              "amountExpected": {
+                                "type": "number",
+                                "description": "Amount to pay, in NGN."
+                              },
+                              "expiryAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601 expiry — pay before this time (~1h)."
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "title": "StablecoinAccount",
+                            "description": "On-chain deposit wallet. Carries on-chain keys only.",
+                            "required": [
+                              "kind",
+                              "walletAddress"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "STABLECOIN"
+                                ],
+                                "description": "Rail discriminant."
+                              },
+                              "walletAddress": {
+                                "type": "string",
+                                "description": "Temporary on-chain deposit address to send tokens to."
+                              },
+                              "token": {
+                                "type": "string",
+                                "description": "Token symbol (e.g. `USDC`)."
+                              },
+                              "contractAddress": {
+                                "type": "string",
+                                "description": "Token contract address."
+                              },
+                              "network": {
+                                "type": "string",
+                                "description": "Chain family (e.g. `EVM`)."
+                              },
+                              "blockchainNetwork": {
+                                "type": "string",
+                                "description": "Human-readable network name (e.g. `Base`)."
+                              },
+                              "chainId": {
+                                "type": "integer",
+                                "description": "EVM chain id (e.g. `8453`)."
+                              },
+                              "reference": {
+                                "type": "string",
+                                "description": "Reference tying the funding to this wallet."
+                              },
+                              "amountExpected": {
+                                "type": "number",
+                                "description": "Amount to send, in token major units (e.g. `15` = 15 USDC)."
+                              },
+                              "expiryAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "ISO 8601 expiry — send before this time (~30m)."
+                              }
+                            }
+                          }
+                        ],
+                        "discriminator": {
+                          "propertyName": "kind"
+                        }
+                      }
+                    }
+                  }
+                },
+                "examples": {
+                  "fiat": {
+                    "summary": "FIAT — bank transfer",
+                    "value": {
+                      "status": true,
+                      "message": "Virtual account created successfully",
+                      "data": [
+                        {
+                          "kind": "FIAT",
+                          "accountNumber": "0123456789",
+                          "accountName": "Acme Ltd / Konga",
+                          "bankName": "Providus Bank",
+                          "bankCode": "001",
+                          "reference": "ref-1",
+                          "amountExpected": 7500,
+                          "expiryAt": "2026-07-03T12:00:00.000Z"
+                        }
+                      ]
+                    }
+                  },
+                  "stablecoin": {
+                    "summary": "STABLECOIN — on-chain deposit",
+                    "value": {
+                      "status": true,
+                      "message": "Deposit wallet created successfully",
+                      "data": [
+                        {
+                          "kind": "STABLECOIN",
+                          "walletAddress": "0x9aE4f2b1c3D5e6F7089a1B2c3D4e5F60718293aA",
+                          "token": "USDC",
+                          "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+                          "network": "EVM",
+                          "blockchainNetwork": "Base",
+                          "chainId": 8453,
+                          "reference": "ref-2",
+                          "amountExpected": 15,
+                          "expiryAt": "2026-07-03T11:30:00.000Z"
+                        }
+                      ]
+                    }
+                  },
+                  "freePlan": {
+                    "summary": "Free plan — activated, no account",
+                    "value": {
+                      "status": true,
+                      "message": "Subscription created successfully",
+                      "data": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "examples": {
+                  "400_Invalid_request_body": {
+                    "summary": "400 — Invalid request body",
+                    "value": {
+                      "status": false,
+                      "message": "planId: Required"
+                    }
+                  },
+                  "400_Duplicate_active_subscription": {
+                    "summary": "400 — Duplicate active subscription",
+                    "value": {
+                      "status": false,
+                      "message": "Project already has an active subscription for plan 3"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Invalid token"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/subscriptions/plans": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "List plans",
+        "operationId": "listPlans",
+        "description": "Returns all active plans, including their quotas and credit rates.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "Plans retrieved successfully",
                   "data": [
                     {
-                      "key": "transfer",
-                      "family": "EVM",
-                      "kind": "onchain",
-                      "label": "ERC-20 Transfer",
-                      "signature": "Transfer(address,address,uint256)"
-                    },
-                    {
-                      "key": "burn",
-                      "family": "EVM",
-                      "kind": "derived",
-                      "label": "Token burn (Transfer to 0x0)"
-                    },
-                    {
-                      "key": "mint",
-                      "family": "EVM",
-                      "kind": "derived",
-                      "label": "Token mint (Transfer from 0x0)"
+                      "id": 3,
+                      "name": "Pro",
+                      "description": "For growing teams",
+                      "isActive": true,
+                      "type": "RECURRING",
+                      "productId": 12,
+                      "priceMonthly": 1500000,
+                      "currency": "NGN",
+                      "currencySign": "₦",
+                      "currencySymbol": "NGN",
+                      "creditRate": {
+                        "api_call": 1
+                      },
+                      "planQuotas": [
+                        {
+                          "id": "q_1",
+                          "planId": 3,
+                          "metric": "api_calls",
+                          "limitValue": 100000,
+                          "windowSeconds": 2592000
+                        }
+                      ],
+                      "createdBy": "admin_1",
+                      "createdAt": "2026-01-10T08:00:00.000Z",
+                      "updatedAt": "2026-05-02T11:20:00.000Z"
                     }
                   ]
                 }
@@ -2245,60 +4310,90 @@
         }
       }
     },
-    "/v1/indexer/logs": {
+    "/v1/subscriptions/plans/product/{productId}": {
       "get": {
         "tags": [
-          "Indexer"
+          "Subscriptions"
         ],
-        "summary": "List delivery logs",
-        "operationId": "listDeliveryLogs",
-        "description": "Returns a paginated list of webhook delivery attempts. Requires `indexer.history.read`.",
+        "summary": "List plans by product",
+        "operationId": "listPlansByProduct",
+        "description": "Returns the active plans for a single product. Public — no authentication required.",
         "parameters": [
           {
-            "name": "subscriptionId",
-            "in": "query",
+            "name": "productId",
+            "in": "path",
+            "required": true,
             "schema": {
-              "type": "string"
+              "type": "integer"
             },
-            "description": "Filter by subscription."
+            "description": "Positive product id to list plans for."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": true,
+                  "message": "Plans retrieved successfully",
+                  "data": [
+                    {
+                      "id": 3,
+                      "name": "Pro",
+                      "description": "For growing teams",
+                      "isActive": true,
+                      "type": "RECURRING",
+                      "productId": 12,
+                      "priceMonthly": 1500000,
+                      "currency": "NGN",
+                      "currencySign": "₦",
+                      "currencySymbol": "NGN",
+                      "creditRate": {
+                        "api_call": 1
+                      },
+                      "planQuotas": [],
+                      "createdBy": "admin_1",
+                      "createdAt": "2026-01-10T08:00:00.000Z",
+                      "updatedAt": "2026-05-02T11:20:00.000Z"
+                    }
+                  ]
+                }
+              }
+            }
           },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "delivered",
-                "failed"
-              ]
-            },
-            "description": "Filter by delivery status."
-          },
-          {
-            "name": "eventType",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            },
-            "description": "Catalog key (e.g. `transfer`)."
-          },
-          {
-            "name": "network",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "ATC",
-                "BSC",
-                "ETH",
-                "BASE",
-                "POL",
-                "SOL",
-                "LISK"
-              ]
-            },
-            "description": "Filter by network."
-          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "A valid productId is required"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/v1/subscriptions": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "List my subscriptions",
+        "operationId": "listSubscriptions",
+        "description": "Returns a paginated list of the calling project's subscriptions. Requires a token carrying project + business context.",
+        "parameters": [
           {
             "name": "page",
             "in": "query",
@@ -2306,374 +4401,77 @@
               "type": "integer",
               "default": 1
             },
-            "description": "Page number."
+            "description": "1-based page number."
           },
           {
-            "name": "limit",
+            "name": "pageSize",
             "in": "query",
             "schema": {
               "type": "integer",
               "default": 20
             },
-            "description": "Page size (max 200)."
+            "description": "Items per page (max 100)."
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Project logs",
-                  "data": {
-                    "data": [
-                      {
-                        "id": "665f1b9e0a2c4d6e8f0a1b2c",
-                        "projectId": "proj_9f8e7d6c5b4a",
-                        "subscriptionId": "665f1a2b3c4d5e6f7a8b9c0d",
-                        "network": "BASE",
-                        "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                        "eventType": "transfer",
-                        "eventId": "0x9c3e...d41a:7",
-                        "transactionHash": "0x9c3eab12f7d0a4c5b6e7f8091a2b3c4d5e6f70819a2b3c4d5e6f7081d41a0000",
-                        "webhookUrl": "https://api.merchant.example/webhooks/indexer",
-                        "status": "delivered",
-                        "httpStatus": 200,
-                        "error": null,
-                        "isReplay": false,
-                        "replayOf": null,
-                        "payload": {
-                          "id": "0x9c3eab12f7d0a4c5b6e7f8091a2b3c4d5e6f70819a2b3c4d5e6f7081d41a0000:7",
-                          "network": "BASE",
-                          "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                          "eventType": "transfer",
-                          "transactionHash": "0x9c3eab12f7d0a4c5b6e7f8091a2b3c4d5e6f70819a2b3c4d5e6f7081d41a0000",
-                          "blockNumber": 18234567,
-                          "from": "0x1111111111111111111111111111111111111111",
-                          "to": "0x2222222222222222222222222222222222222222",
-                          "amount": "1500000",
-                          "status": "success",
-                          "timestamp": 1781773262000,
-                          "decoded": {
-                            "from": "0x1111111111111111111111111111111111111111",
-                            "to": "0x2222222222222222222222222222222222222222",
-                            "value": "1500000"
-                          }
-                        },
-                        "createdAt": "2026-06-17T10:01:02.557Z",
-                        "updatedAt": "2026-06-17T10:01:02.557Z"
-                      }
-                    ],
-                    "meta": {
-                      "total": 1,
-                      "page": 1,
-                      "limit": 20,
-                      "totalPages": 1
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/indexer/logs/{logId}": {
-      "get": {
-        "tags": [
-          "Indexer"
-        ],
-        "summary": "Get delivery log",
-        "operationId": "getDeliveryLog",
-        "description": "Fetches one delivery log. Requires `indexer.history.read`.",
-        "parameters": [
-          {
-            "name": "logId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Delivery log id."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Project log",
-                  "data": {
-                    "id": "665f1b9e0a2c4d6e8f0a1b2c",
-                    "projectId": "proj_9f8e7d6c5b4a",
-                    "subscriptionId": "665f1a2b3c4d5e6f7a8b9c0d",
-                    "network": "BASE",
-                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                    "eventType": "transfer",
-                    "eventId": "0x9c3eab12f7d0a4c5b6e7f8091a2b3c4d5e6f70819a2b3c4d5e6f7081d41a0000:7",
-                    "transactionHash": "0x9c3eab12f7d0a4c5b6e7f8091a2b3c4d5e6f70819a2b3c4d5e6f7081d41a0000",
-                    "webhookUrl": "https://api.merchant.example/webhooks/indexer",
-                    "status": "failed",
-                    "httpStatus": 503,
-                    "error": "connect ETIMEDOUT",
-                    "isReplay": false,
-                    "replayOf": null,
-                    "payload": {
-                      "id": "0x9c3eab12f7d0a4c5b6e7f8091a2b3c4d5e6f70819a2b3c4d5e6f7081d41a0000:7",
-                      "network": "BASE",
-                      "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                      "eventType": "transfer",
-                      "transactionHash": "0x9c3eab12f7d0a4c5b6e7f8091a2b3c4d5e6f70819a2b3c4d5e6f7081d41a0000",
-                      "blockNumber": 18234567,
-                      "from": "0x1111111111111111111111111111111111111111",
-                      "to": "0x2222222222222222222222222222222222222222",
-                      "amount": "1500000",
-                      "status": "success",
-                      "timestamp": 1781773262000
-                    },
-                    "createdAt": "2026-06-17T10:01:02.557Z",
-                    "updatedAt": "2026-06-17T10:01:05.331Z"
-                  }
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Project log not found"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/indexer/logs/resend": {
-      "post": {
-        "tags": [
-          "Indexer"
-        ],
-        "summary": "Resend webhooks",
-        "operationId": "resendWebhooks",
-        "description": "Queues one or more delivery logs to be re-sent. Requires `indexer.webhook.replay`. Unknown ids are reported in `notFound` rather than failing the request.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "logIds"
-                ],
-                "properties": {
-                  "logIds": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    },
-                    "minItems": 1,
-                    "maxItems": 100,
-                    "description": "1–100 delivery log ids to replay."
-                  }
-                }
-              },
-              "example": {
-                "logIds": [
-                  "665f1b9e0a2c4d6e8f0a1b2c",
-                  "665f1ba50a2c4d6e8f0a1b2d"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "202": {
-            "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Webhook resend queued",
-                  "data": {
-                    "queued": [
-                      "665f1b9e0a2c4d6e8f0a1b2c"
-                    ],
-                    "queuedCount": 1,
-                    "notFound": [
-                      "665f1ba50a2c4d6e8f0a1b2d"
-                    ]
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Validation failed",
-                  "errors": [
-                    "logIds: Array must contain at least 1 element(s)"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/indexer/subscriptions": {
-      "post": {
-        "tags": [
-          "Indexer"
-        ],
-        "summary": "Create subscription",
-        "operationId": "createSubscription",
-        "description": "Creates a subscription that streams decoded events for a contract to your webhook. Requires the network's subscribe capability (e.g. `indexer.subscribe.evm`). The response includes `signingSecret` **only on creation** — store it securely.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "network",
-                  "contractAddress",
-                  "webhookUrl"
-                ],
-                "properties": {
-                  "network": {
-                    "type": "string",
-                    "enum": [
-                      "ATC",
-                      "BSC",
-                      "ETH",
-                      "BASE",
-                      "POL",
-                      "SOL",
-                      "LISK"
-                    ]
-                  },
-                  "contractAddress": {
-                    "type": "string",
-                    "description": "Contract to watch (1–128 chars)."
-                  },
-                  "webhookUrl": {
-                    "type": "string",
-                    "format": "uri",
-                    "description": "HTTPS URL to deliver events to."
-                  },
-                  "events": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    },
-                    "description": "Catalog keys to subscribe to (each 1–64 chars)."
-                  }
-                }
-              },
-              "example": {
-                "network": "BASE",
-                "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                "webhookUrl": "https://api.merchant.example/webhooks/indexer",
-                "events": [
-                  "transfer",
-                  "mint"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Indexer subscription created",
-                  "data": {
-                    "id": "665f1a2b3c4d5e6f7a8b9c0d",
-                    "projectId": "proj_9f8e7d6c5b4a",
-                    "network": "BASE",
-                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                    "webhookUrl": "https://api.merchant.example/webhooks/indexer",
-                    "events": [
-                      "transfer",
-                      "mint"
-                    ],
-                    "status": "active",
-                    "createdBy": "proj_9f8e7d6c5b4a",
-                    "createdAt": "2026-06-17T09:12:44.118Z",
-                    "updatedAt": "2026-06-17T09:12:44.118Z",
-                    "lastDeliveryAt": null,
-                    "deliveredCount": 0,
-                    "failedCount": 0,
-                    "signingSecret": "whsec_3f9b1c8a7d6e5f4039a2b1c0d9e8f7a6b5c4d3e2f1a0998877665544332211",
-                    "secretWarning": "Store this signing secret securely; it will not be shown again. Use it to verify the X-Indexer-Signature header."
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object"
                 },
                 "examples": {
-                  "400_Validation_failed": {
-                    "summary": "400 — Validation failed",
+                  "200_Subscriptions_retrieved": {
+                    "summary": "200 — Subscriptions retrieved",
                     "value": {
-                      "status": false,
-                      "message": "Validation failed",
-                      "errors": [
-                        "webhookUrl: Invalid url"
-                      ]
+                      "status": true,
+                      "message": "Subscriptions retrieved successfully",
+                      "data": {
+                        "items": [
+                          {
+                            "id": "9c3d5a7e-1b2c-4d5e-8f90-abcdef123456",
+                            "projectId": "66f0a1b2c3d4e5f601234567",
+                            "businessId": "42",
+                            "planId": 3,
+                            "billingCycle": "MONTHLY",
+                            "status": "ACTIVE",
+                            "subscriptionType": "RECURRING",
+                            "startDate": "2026-06-01T00:00:00.000Z",
+                            "endDate": "2026-07-01T00:00:00.000Z",
+                            "autoRenew": true,
+                            "creditAmount": 0,
+                            "paymentRef": "sub_charge_9f2a1c",
+                            "createdBy": "system",
+                            "createdAt": "2026-06-01T09:15:00.000Z",
+                            "updatedAt": "2026-06-01T09:15:00.000Z"
+                          }
+                        ],
+                        "total": 1,
+                        "page": 1,
+                        "pageSize": 20
+                      }
                     }
                   },
-                  "400_Event_unsupported": {
-                    "summary": "400 — Event unsupported",
+                  "200_No_subscriptions": {
+                    "summary": "200 — No subscriptions",
                     "value": {
-                      "status": false,
-                      "message": "Event key 'payment' is not in the active catalog"
+                      "status": true,
+                      "message": "No subscriptions found",
+                      "data": {
+                        "items": [],
+                        "total": 0,
+                        "page": 1,
+                        "pageSize": 20
+                      }
                     }
                   }
                 }
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -2681,79 +4479,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Missing required capability: indexer.subscribe.evm"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Indexer"
-        ],
-        "summary": "List subscriptions",
-        "operationId": "listIndexerSubscriptions",
-        "description": "Lists the project's subscriptions. Requires `indexer.subscription.list`.",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 1
-            },
-            "description": "Page number."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "default": 20
-            },
-            "description": "Page size (max 200)."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Indexer subscriptions",
-                  "data": {
-                    "data": [
-                      {
-                        "id": "665f1a2b3c4d5e6f7a8b9c0d",
-                        "projectId": "proj_9f8e7d6c5b4a",
-                        "network": "BASE",
-                        "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                        "webhookUrl": "https://api.merchant.example/webhooks/indexer",
-                        "events": [
-                          "transfer",
-                          "mint"
-                        ],
-                        "status": "active",
-                        "createdBy": "proj_9f8e7d6c5b4a",
-                        "createdAt": "2026-06-17T09:12:44.118Z",
-                        "updatedAt": "2026-06-17T09:12:44.118Z",
-                        "lastDeliveryAt": "2026-06-17T10:01:02.557Z",
-                        "deliveredCount": 42,
-                        "failedCount": 1
-                      }
-                    ],
-                    "meta": {
-                      "total": 1,
-                      "page": 1,
-                      "limit": 20,
-                      "totalPages": 1
-                    }
-                  }
+                  "message": "Invalid business context"
                 }
               }
             }
@@ -2761,17 +4487,17 @@
         }
       }
     },
-    "/v1/indexer/subscriptions/{subscriptionId}": {
+    "/v1/subscriptions/{id}": {
       "get": {
         "tags": [
-          "Indexer"
+          "Subscriptions"
         ],
-        "summary": "Get subscription",
-        "operationId": "getIndexerSubscription",
-        "description": "Fetches one subscription. Requires `indexer.subscription.read`.",
+        "summary": "Get my subscription",
+        "operationId": "getSubscription",
+        "description": "Returns a single subscription owned by the calling project. Returns `404` if it does not exist or is not owned by your project.",
         "parameters": [
           {
-            "name": "subscriptionId",
+            "name": "id",
             "in": "path",
             "required": true,
             "schema": {
@@ -2790,25 +4516,38 @@
                 },
                 "example": {
                   "status": true,
-                  "message": "Indexer subscription",
+                  "message": "Subscription retrieved successfully",
                   "data": {
-                    "id": "665f1a2b3c4d5e6f7a8b9c0d",
-                    "projectId": "proj_9f8e7d6c5b4a",
-                    "network": "BASE",
-                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                    "webhookUrl": "https://api.merchant.example/webhooks/indexer",
-                    "events": [
-                      "transfer",
-                      "mint"
-                    ],
-                    "status": "active",
-                    "createdBy": "proj_9f8e7d6c5b4a",
-                    "createdAt": "2026-06-17T09:12:44.118Z",
-                    "updatedAt": "2026-06-17T09:12:44.118Z",
-                    "lastDeliveryAt": "2026-06-17T10:01:02.557Z",
-                    "deliveredCount": 42,
-                    "failedCount": 1
+                    "id": "9c3d5a7e-1b2c-4d5e-8f90-abcdef123456",
+                    "projectId": "66f0a1b2c3d4e5f601234567",
+                    "businessId": "42",
+                    "planId": 3,
+                    "billingCycle": "MONTHLY",
+                    "status": "ACTIVE",
+                    "subscriptionType": "RECURRING",
+                    "startDate": "2026-06-01T00:00:00.000Z",
+                    "endDate": "2026-07-01T00:00:00.000Z",
+                    "autoRenew": true,
+                    "creditAmount": 0,
+                    "paymentRef": "sub_charge_9f2a1c",
+                    "createdBy": "system",
+                    "createdAt": "2026-06-01T09:15:00.000Z",
+                    "updatedAt": "2026-06-01T09:15:00.000Z"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "status": false,
+                  "message": "Token has expired"
                 }
               }
             }
@@ -2822,226 +4561,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Indexer subscription not found"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "Indexer"
-        ],
-        "summary": "Update subscription",
-        "operationId": "updateIndexerSubscription",
-        "description": "Updates a subscription's webhook, events, or status. At least one field is required. Requires `indexer.subscription.update`.",
-        "parameters": [
-          {
-            "name": "subscriptionId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Subscription id."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "minProperties": 1,
-                "properties": {
-                  "webhookUrl": {
-                    "type": "string",
-                    "format": "uri",
-                    "description": "New HTTPS URL."
-                  },
-                  "events": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    },
-                    "description": "Replacement event keys (≥1)."
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "active",
-                      "paused"
-                    ],
-                    "description": "Use Delete for removal."
-                  }
-                }
-              },
-              "example": {
-                "webhookUrl": "https://api.merchant.example/webhooks/indexer-v2",
-                "events": [
-                  "transfer"
-                ],
-                "status": "paused"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Indexer subscription updated",
-                  "data": {
-                    "id": "665f1a2b3c4d5e6f7a8b9c0d",
-                    "projectId": "proj_9f8e7d6c5b4a",
-                    "network": "BASE",
-                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                    "webhookUrl": "https://api.merchant.example/webhooks/indexer-v2",
-                    "events": [
-                      "transfer"
-                    ],
-                    "status": "paused",
-                    "createdBy": "proj_9f8e7d6c5b4a",
-                    "createdAt": "2026-06-17T09:12:44.118Z",
-                    "updatedAt": "2026-06-17T11:30:09.882Z",
-                    "lastDeliveryAt": "2026-06-17T10:01:02.557Z",
-                    "deliveredCount": 42,
-                    "failedCount": 1
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Validation failed",
-                  "errors": [
-                    ": Provide at least one field to update"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "Indexer"
-        ],
-        "summary": "Delete subscription",
-        "operationId": "deleteIndexerSubscription",
-        "description": "Soft-deletes a subscription (sets `status` to `deleted`; deliveries stop). Requires `indexer.subscription.delete`.",
-        "parameters": [
-          {
-            "name": "subscriptionId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Subscription id."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Indexer subscription deleted",
-                  "data": {
-                    "id": "665f1a2b3c4d5e6f7a8b9c0d",
-                    "projectId": "proj_9f8e7d6c5b4a",
-                    "network": "BASE",
-                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                    "webhookUrl": "https://api.merchant.example/webhooks/indexer",
-                    "events": [
-                      "transfer",
-                      "mint"
-                    ],
-                    "status": "deleted",
-                    "createdBy": "proj_9f8e7d6c5b4a",
-                    "createdAt": "2026-06-17T09:12:44.118Z",
-                    "updatedAt": "2026-06-17T12:40:18.220Z",
-                    "lastDeliveryAt": "2026-06-17T10:01:02.557Z",
-                    "deliveredCount": 42,
-                    "failedCount": 1
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/indexer/subscriptions/{subscriptionId}/rotate-secret": {
-      "post": {
-        "tags": [
-          "Indexer"
-        ],
-        "summary": "Rotate signing secret",
-        "operationId": "rotateSigningSecret",
-        "description": "Generates a new signing secret and invalidates the old one. Requires `indexer.subscription.rotate_secret`. The response includes the new `signingSecret` once.",
-        "parameters": [
-          {
-            "name": "subscriptionId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Subscription id."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Signing secret rotated",
-                  "data": {
-                    "id": "665f1a2b3c4d5e6f7a8b9c0d",
-                    "projectId": "proj_9f8e7d6c5b4a",
-                    "network": "BASE",
-                    "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
-                    "webhookUrl": "https://api.merchant.example/webhooks/indexer",
-                    "events": [
-                      "transfer",
-                      "mint"
-                    ],
-                    "status": "active",
-                    "createdBy": "proj_9f8e7d6c5b4a",
-                    "createdAt": "2026-06-17T09:12:44.118Z",
-                    "updatedAt": "2026-06-17T12:05:51.004Z",
-                    "lastDeliveryAt": "2026-06-17T10:01:02.557Z",
-                    "deliveredCount": 42,
-                    "failedCount": 1,
-                    "signingSecret": "whsec_a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff",
-                    "secretWarning": "Store this signing secret securely; it will not be shown again. Use it to verify the X-Indexer-Signature header."
-                  }
+                  "message": "Subscription not found"
                 }
               }
             }

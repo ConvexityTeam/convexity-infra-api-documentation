@@ -5,7 +5,8 @@ icon: book
 ---
 
 Every Infra service follows the same conventions. Learn them once and they apply
-across Auth-Edge, Payments, Products, Subscriptions, Wallet, and Blockchain Events.
+across the core services — Wallet, Tokenization, and Blockchain Events — and the
+supporting Auth-Edge, Projects, Payments, Products, and Subscriptions services.
 
 ## Base URL
 
@@ -123,7 +124,7 @@ retried request never executes twice:
 Generate a unique key per operation (a UUID works well) and send it on the request:
 
 ```bash
-curl -X POST https://api.withconvexity.com/v1/wallet/transaction/ \
+curl -X POST https://api.withconvexity.com/v1/wallet/transaction \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 0c1d2e3f-4a5b-6c7d-8e9f-001122334455" \

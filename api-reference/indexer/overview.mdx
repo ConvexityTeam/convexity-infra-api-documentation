@@ -1,6 +1,6 @@
 ---
 title: Overview
-description: "Event subscriptions, signed webhook deliveries, and delivery logs for on-chain events."
+description: "Event subscriptions and signed webhook deliveries for on-chain events."
 ---
 
 The **Blockchain Events** service watches contracts on supported chains, decodes the events you subscribe
@@ -27,25 +27,3 @@ matrix, supported networks, the event payload, and signature verification.
 | `deliveredCount` | `integer` | Successful deliveries to date. |
 | `failedCount` | `integer` | Failed deliveries to date. |
 | `signingSecret` | `string` | HMAC signing secret — returned **only** on create and rotate. |
-
-## The delivery log object
-
-| Attribute | Type | Description |
-|-----------|------|-------------|
-| `id` | `string` | Unique log id. |
-| `projectId` | `string` | Owning project. |
-| `subscriptionId` | `string` | Subscription the delivery belongs to. |
-| `network` | `string` | Source network. |
-| `contractAddress` | `string` | Contract that emitted the event. |
-| `eventType` | `string` | Catalog key (e.g. `transfer`). |
-| `eventId` | `string` | Unique event id (`txHash:logIndex`). |
-| `transactionHash` | `string` | Source transaction hash. |
-| `webhookUrl` | `string` | URL the delivery was sent to. |
-| `status` | `string` | `delivered` or `failed`. |
-| `httpStatus` | `integer` | HTTP status returned by your endpoint. |
-| `error` | `string \| null` | Failure reason, or `null`. |
-| `isReplay` | `boolean` | Whether this was a replayed delivery. |
-| `replayOf` | `string \| null` | Original log id, if a replay. |
-| `payload` | `object` | The decoded event payload that was delivered. |
-| `createdAt` | `string` | ISO 8601 UTC timestamp. |
-| `updatedAt` | `string` | ISO 8601 UTC timestamp. |

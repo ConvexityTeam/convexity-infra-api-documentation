@@ -2,11 +2,19 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Convexity Infra API",
-  "description": "REST API reference for Convexity Infra — the backend services your business integrates to build and operate on-chain products: authentication, payments, products, subscriptions, wallets, and event indexing.",
+  "description": "REST API reference for Convexity Infra — the backend that powers your on-chain products. Its core services are wallets, tokenization, and blockchain events, supported by authentication, payments, products, and subscriptions.",
   "colors": {
     "primary": "#2755BB",
     "light": "#5B83E8",
     "dark": "#1F4496"
+  },
+  "fonts": {
+    "heading": {
+      "family": "Blinker"
+    },
+    "body": {
+      "family": "Blinker"
+    }
   },
   "logo": {
     "light": "/assets/convexity_main_logo.png",
@@ -48,12 +56,22 @@
         ]
       },
       {
+        "group": "Projects",
+        "pages": [
+          "api-reference/projects/overview",
+          "api-reference/projects/regenerate-api-keys",
+          "api-reference/projects/list-ip-whitelist",
+          "api-reference/projects/add-ip-to-whitelist",
+          "api-reference/projects/remove-ip-from-whitelist"
+        ]
+      },
+      {
         "group": "Payments",
         "pages": [
           "api-reference/payments/overview",
           "api-reference/payments/list-project-payments",
           "api-reference/payments/get-subscription-payments",
-          "api-reference/payments/request-virtual-account"
+          "api-reference/payments/create-deposit-account"
         ]
       },
       {
@@ -69,6 +87,7 @@
         "pages": [
           "api-reference/subscriptions/overview",
           "api-reference/subscriptions/list-plans",
+          "api-reference/subscriptions/list-plans-by-product",
           "api-reference/subscriptions/list-my-subscriptions",
           "api-reference/subscriptions/get-my-subscription"
         ]
@@ -123,10 +142,7 @@
           "api-reference/indexer/get-subscription",
           "api-reference/indexer/update-subscription",
           "api-reference/indexer/rotate-signing-secret",
-          "api-reference/indexer/delete-subscription",
-          "api-reference/indexer/list-delivery-logs",
-          "api-reference/indexer/get-delivery-log",
-          "api-reference/indexer/resend-webhooks"
+          "api-reference/indexer/delete-subscription"
         ]
       },
       {
@@ -156,6 +172,7 @@
   },
   "redirects": [
     { "source": "/reference/auth-edge", "destination": "/api-reference/auth-edge/generate-token" },
+    { "source": "/reference/projects", "destination": "/api-reference/projects/regenerate-api-keys" },
     { "source": "/reference/payments", "destination": "/api-reference/payments/list-project-payments" },
     { "source": "/reference/products", "destination": "/api-reference/products/list-products" },
     { "source": "/reference/subscriptions", "destination": "/api-reference/subscriptions/list-plans" },
