@@ -11,10 +11,43 @@
 const fs = require('fs');
 const path = require('path');
 
-const COLLECTION = path.join(__dirname, '..', 'docs', 'Infra Endpoints.postman_collection.json');
+const COLLECTION = path.join(__dirname, '..', 'docs', 'cNGN Infra.postman_collection.json');
 const OUT = path.join(__dirname, '..', 'openapi.json');
 
-const SERVER = 'https://api.withconvexity.com';
+// Paths carry the /v1 version prefix, so each server is a bare host.
+// The playground runs in the browser, so it can only call a server the browser can
+// reach: localhost only works when the docs are run locally against a local API, while
+// the hosted "Try it" needs a public URL. Listing several renders a server dropdown —
+// the first is the default. Swap the public entry for your staging/tunnel URL as needed.
+const SERVERS = [
+  { url: 'https://api.withconvexity.com', description: 'Production' },
+];
+
+// Inbound provider callbacks — these are delivered TO your backend by KoraPay and the
+// chain indexer, not called by API consumers. They are intentionally left out of the
+// public endpoint reference (webhook concepts live in the guides).
+const SKIP = new Set([
+  'POST /v1/payments/subscribe/webhook/kora',
+  'POST /v1/payments/subscribe/webhook/transfer',
+  'GET /v1/indexer/logs',
+  'GET /v1/indexer/logs/{id}',
+  'POST /v1/indexer/logs/resend',
+]);
+
+// Testing against an ngrok free tunnel: flip this to true to inject a
+// `ngrok-skip-browser-warning` header into every operation so the "Try it" console
+// receives JSON instead of ngrok's browser interstitial. Set back to false and rebuild
+// before publishing — this header must not ship in the production spec.
+const NGROK_TESTING = false;
+const NGROK_HEADER = {
+  name: 'ngrok-skip-browser-warning',
+  in: 'header',
+  required: true,
+  schema: { type: 'string', default: 'true' },
+  example: 'true',
+  description:
+    "Bypasses the ngrok free-tier browser interstitial so the tunnel returns JSON. **Testing only** — set `NGROK_TESTING = false` in `scripts/build-openapi.cjs` and rebuild before publishing.",
+};
 
 const CODE_TEXT = {
   200: 'OK', 201: 'Created', 202: 'Accepted',
@@ -66,7 +99,43 @@ const OVERRIDES = {
     },
   },
 
-  'GET /v1/payments/': {
+  'POST /v1/projects/api-keys/regenerate': {
+    tag: 'Projects',
+    operationId: 'regenerateApiKeys',
+    summary: 'Regenerate API keys',
+    description: 'Generates a fresh API key pair for the calling project and immediately invalidates the old one. For security the new key is **not** returned in the response — it is emailed to the business\'s registered address. Requires a token carrying project + business context.',
+  },
+  'GET /v1/projects/ip-whitelist': {
+    tag: 'Projects',
+    operationId: 'listIpWhitelist',
+    summary: 'List IP whitelist',
+    description: 'Returns the IP addresses allowed to call the project with its API key. Call with a project API key.',
+  },
+  'POST /v1/projects/ip-whitelist': {
+    tag: 'Projects',
+    operationId: 'addIpToWhitelist',
+    summary: 'Add IP to whitelist',
+    description: 'Adds an IP address to the project allowlist. Once any address is whitelisted, requests from other addresses are rejected.',
+    requestBody: {
+      schema: {
+        type: 'object',
+        required: ['ipAddress'],
+        properties: {
+          ipAddress: { type: 'string', description: 'A valid IPv4 or IPv6 address to allow.' },
+          label: { type: 'string', description: 'Optional human-readable label (e.g. `Production server`).' },
+        },
+      },
+    },
+  },
+  'DELETE /v1/projects/ip-whitelist/{id}': {
+    tag: 'Projects',
+    operationId: 'removeIpFromWhitelist',
+    summary: 'Remove IP from whitelist',
+    description: 'Removes an IP address from the project allowlist by its entry id. Returns `404` if the entry does not exist.',
+    params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Whitelist entry id.' }],
+  },
+
+  'GET /v1/payments': {
     tag: 'Payments',
     operationId: 'listPayments',
     summary: 'List project payments',
@@ -88,22 +157,95 @@ const OVERRIDES = {
       { name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'The subscription id to fetch payments for.' },
     ],
   },
-  'POST /v1/payments/virtual-account': {
+  'POST /v1/payments/subscribe': {
     tag: 'Payments',
-    operationId: 'createVirtualAccount',
-    summary: 'Request virtual account',
-    description: 'Mints a one-time virtual bank account bound to a specific amount. On settlement the payment is credited to a wallet top-up or a subscription depending on `purpose`. The body is a discriminated union on `purpose`.',
+    operationId: 'createDepositAccount',
+    summary: 'Create deposit account',
+    description:
+      'Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind` — do not assume a field exists across both rails.',
+    params: [
+      { name: 'providerType', in: 'query', schema: { type: 'string', enum: ['FIAT', 'STABLECOIN'] }, description: 'Restrict settlement to one rail. Omit to mint an account for every active provider.' },
+    ],
     requestBody: {
       schema: {
         type: 'object',
         required: ['purpose'],
         properties: {
           purpose: { type: 'string', enum: ['WALLET_TOPUP', 'SUBSCRIPTION'], description: 'Settlement target for the funded account.' },
-          amount: { type: 'number', description: 'Wallet top-up: positive amount in fiat major units. The account is bound to this exact amount.' },
+          amount: { type: 'number', description: 'Wallet top-up: positive amount in USD major units (e.g. `15` = $15). The account is bound to this exact amount.' },
           planId: { type: 'integer', description: 'Subscription: positive plan id to subscribe to.' },
           billingCycle: { type: 'string', enum: ['MONTHLY', 'YEARLY'], description: 'Subscription: defaults to `MONTHLY`.' },
           subscriptionId: { type: 'string', description: 'Subscription: existing subscription to renew/charge.' },
           description: { type: 'string', description: 'Free-text note (max 500 chars).' },
+        },
+      },
+    },
+    setResponses: {
+      200: {
+        description: 'OK — one account per active provider (empty for a free plan).',
+        schema: {
+          type: 'object',
+          properties: {
+            status: { type: 'boolean' },
+            message: { type: 'string' },
+            data: {
+              type: 'array',
+              description: 'One account per active provider. Empty (`[]`) for a free ($0) plan.',
+              items: {
+                oneOf: [
+                  {
+                    type: 'object',
+                    title: 'FiatAccount',
+                    description: 'Bank-transfer deposit account. Carries bank keys only.',
+                    required: ['kind', 'accountNumber', 'accountName', 'bankName', 'bankCode'],
+                    properties: {
+                      kind: { type: 'string', enum: ['FIAT'], description: 'Rail discriminant.' },
+                      accountNumber: { type: 'string', description: 'Virtual bank account number to pay into.' },
+                      accountName: { type: 'string', description: 'Account holder name.' },
+                      bankName: { type: 'string', description: 'Bank the account is held with.' },
+                      bankCode: { type: 'string', description: 'Bank code.' },
+                      reference: { type: 'string', description: 'Reference tying the funding to this account.' },
+                      amountExpected: { type: 'number', description: 'Amount to pay, in NGN.' },
+                      expiryAt: { type: 'string', format: 'date-time', description: 'ISO 8601 expiry — pay before this time (~1h).' },
+                    },
+                  },
+                  {
+                    type: 'object',
+                    title: 'StablecoinAccount',
+                    description: 'On-chain deposit wallet. Carries on-chain keys only.',
+                    required: ['kind', 'walletAddress'],
+                    properties: {
+                      kind: { type: 'string', enum: ['STABLECOIN'], description: 'Rail discriminant.' },
+                      walletAddress: { type: 'string', description: 'Temporary on-chain deposit address to send tokens to.' },
+                      token: { type: 'string', description: 'Token symbol (e.g. `USDC`).' },
+                      contractAddress: { type: 'string', description: 'Token contract address.' },
+                      network: { type: 'string', description: 'Chain family (e.g. `EVM`).' },
+                      blockchainNetwork: { type: 'string', description: 'Human-readable network name (e.g. `Base`).' },
+                      chainId: { type: 'integer', description: 'EVM chain id (e.g. `8453`).' },
+                      reference: { type: 'string', description: 'Reference tying the funding to this wallet.' },
+                      amountExpected: { type: 'number', description: 'Amount to send, in token major units (e.g. `15` = 15 USDC).' },
+                      expiryAt: { type: 'string', format: 'date-time', description: 'ISO 8601 expiry — send before this time (~30m).' },
+                    },
+                  },
+                ],
+                discriminator: { propertyName: 'kind' },
+              },
+            },
+          },
+        },
+        examples: {
+          fiat: {
+            summary: 'FIAT — bank transfer',
+            value: { status: true, message: 'Virtual account created successfully', data: [{ kind: 'FIAT', accountNumber: '0123456789', accountName: 'Acme Ltd / Konga', bankName: 'Providus Bank', bankCode: '001', reference: 'ref-1', amountExpected: 7500, expiryAt: '2026-07-03T12:00:00.000Z' }] },
+          },
+          stablecoin: {
+            summary: 'STABLECOIN — on-chain deposit',
+            value: { status: true, message: 'Deposit wallet created successfully', data: [{ kind: 'STABLECOIN', walletAddress: '0x9aE4f2b1c3D5e6F7089a1B2c3D4e5F60718293aA', token: 'USDC', contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', network: 'EVM', blockchainNetwork: 'Base', chainId: 8453, reference: 'ref-2', amountExpected: 15, expiryAt: '2026-07-03T11:30:00.000Z' }] },
+          },
+          freePlan: {
+            summary: 'Free plan — activated, no account',
+            value: { status: true, message: 'Subscription created successfully', data: [] },
+          },
         },
       },
     },
@@ -135,6 +277,16 @@ const OVERRIDES = {
     summary: 'List plans',
     description: 'Returns all active plans, including their quotas and credit rates.',
   },
+  'GET /v1/subscriptions/plans/product/{productId}': {
+    tag: 'Subscriptions',
+    operationId: 'listPlansByProduct',
+    summary: 'List plans by product',
+    description: 'Returns the active plans for a single product. Public — no authentication required.',
+    security: [{}],
+    params: [
+      { name: 'productId', in: 'path', required: true, schema: { type: 'integer' }, description: 'Positive product id to list plans for.' },
+    ],
+  },
   'GET /v1/subscriptions': {
     tag: 'Subscriptions',
     operationId: 'listSubscriptions',
@@ -145,13 +297,13 @@ const OVERRIDES = {
       { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Items per page (max 100).' },
     ],
   },
-  'GET /v1/subscriptions/{subscriptionId}': {
+  'GET /v1/subscriptions/{id}': {
     tag: 'Subscriptions',
     operationId: 'getSubscription',
     summary: 'Get my subscription',
     description: 'Returns a single subscription owned by the calling project. Returns `404` if it does not exist or is not owned by your project.',
     params: [
-      { name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' },
+      { name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' },
     ],
   },
 
@@ -159,7 +311,8 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'generateWallets',
     summary: 'Generate wallets',
-    description: 'Derives one or more new addresses on the business HD tree. Requires `wallet.hd.generate`.',
+    description: 'Derives one or more new addresses on the business HD tree. Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -171,7 +324,7 @@ const OVERRIDES = {
       },
     },
   },
-  'GET /v1/wallet/hd/': {
+  'GET /v1/wallet/hd': {
     tag: 'Wallet',
     operationId: 'listWallets',
     summary: 'List wallets',
@@ -206,13 +359,13 @@ const OVERRIDES = {
       { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Disambiguate the chain.' },
     ],
   },
-  'GET /v1/wallet/hd/address-index/{index}': {
+  'GET /v1/wallet/hd/address-index/{addressIndex}': {
     tag: 'Wallet',
     operationId: 'getWalletByAddressIndex',
     summary: 'Get wallet by address index',
     description: 'Fetches a wallet by its HD `addressIndex`. Requires `wallet.hd.read`.',
     params: [
-      { name: 'index', in: 'path', required: true, schema: { type: 'integer' }, description: 'Non-negative address index.' },
+      { name: 'addressIndex', in: 'path', required: true, schema: { type: 'integer' }, description: 'Non-negative address index.' },
       { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Chain to resolve the index on.' },
     ],
   },
@@ -251,7 +404,7 @@ const OVERRIDES = {
     description: 'Deactivates a wallet so it is no longer used for new operations. Requires `wallet.hd.deactivate`.',
     params: [{ name: 'walletId', in: 'path', required: true, schema: { type: 'string' }, description: 'Wallet id (UUID) to deactivate.' }],
   },
-  'POST /v1/wallet/transaction/': {
+  'POST /v1/wallet/transaction': {
     tag: 'Wallet',
     operationId: 'initiateTransfer',
     summary: 'Initiate transfer',
@@ -262,12 +415,23 @@ const OVERRIDES = {
         type: 'object',
         required: ['fromAddress', 'toAddress', 'amount', 'chainType'],
         properties: {
-          fromAddress: { type: 'integer', description: 'HD `addressIndex` of the sending wallet.' },
+          fromAddress: { oneOf: [{ type: 'string' }, { type: 'integer' }], description: 'Sending wallet — either a complete wallet address (e.g. `0x71C7…976F`) or its HD `addressIndex` (e.g. `12`).' },
           toAddress: { type: 'string', description: 'Recipient address.' },
           amount: { type: 'string', description: "Amount in the token's smallest unit (e.g. `\"1000000\"`)." },
           chainType: CHAIN_TYPE,
           chainId: { type: 'integer', description: 'Target chain id. Use `84532` (Base Sepolia) for sponsored testnet transfers. Required for EVM.' },
           tokenAddress: { type: 'string', description: 'ERC-20 token contract. Omit for a native transfer.' },
+          cNGN: { type: 'boolean', description: 'Optional. Set to `true` to transfer cNGN. Defaults to `false`.' },
+        },
+      },
+      examples: {
+        byAddressIndex: {
+          summary: 'From HD addressIndex',
+          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true },
+        },
+        byAddress: {
+          summary: 'From full wallet address',
+          value: { fromAddress: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true },
         },
       },
     },
@@ -284,14 +448,14 @@ const OVERRIDES = {
       { name: 'offset', in: 'query', schema: { type: 'integer', default: 0 }, description: 'Offset for pagination.' },
     ],
   },
-  'GET /v1/wallet/transaction/{transactionId}': {
+  'GET /v1/wallet/transaction/{id}': {
     tag: 'Wallet',
     operationId: 'getTransaction',
     summary: 'Get transaction by id',
     description: 'Fetches a single transaction record. Requires `wallet.transfer.read`.',
-    params: [{ name: 'transactionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Transaction id.' }],
+    params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Transaction id.' }],
   },
-  'GET /v1/wallet/balance/': {
+  'GET /v1/wallet/balance': {
     tag: 'Wallet',
     operationId: 'getBalance',
     summary: 'Get balance',
@@ -339,19 +503,19 @@ const OVERRIDES = {
       { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Page size (max 200).' },
     ],
   },
-  'GET /v1/indexer/subscriptions/{subscriptionId}': {
+  'GET /v1/indexer/subscriptions/{id}': {
     tag: 'Indexer',
     operationId: 'getIndexerSubscription',
     summary: 'Get subscription',
     description: 'Fetches one subscription. Requires `indexer.subscription.read`.',
-    params: [{ name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
+    params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
   },
-  'PATCH /v1/indexer/subscriptions/{subscriptionId}': {
+  'PATCH /v1/indexer/subscriptions/{id}': {
     tag: 'Indexer',
     operationId: 'updateIndexerSubscription',
     summary: 'Update subscription',
     description: "Updates a subscription's webhook, events, or status. At least one field is required. Requires `indexer.subscription.update`.",
-    params: [{ name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
+    params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
     requestBody: {
       schema: {
         type: 'object',
@@ -364,55 +528,19 @@ const OVERRIDES = {
       },
     },
   },
-  'POST /v1/indexer/subscriptions/{subscriptionId}/rotate-secret': {
+  'POST /v1/indexer/subscriptions/{id}/rotate-secret': {
     tag: 'Indexer',
     operationId: 'rotateSigningSecret',
     summary: 'Rotate signing secret',
     description: 'Generates a new signing secret and invalidates the old one. Requires `indexer.subscription.rotate_secret`. The response includes the new `signingSecret` once.',
-    params: [{ name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
+    params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
   },
-  'DELETE /v1/indexer/subscriptions/{subscriptionId}': {
+  'DELETE /v1/indexer/subscriptions/{id}': {
     tag: 'Indexer',
     operationId: 'deleteIndexerSubscription',
     summary: 'Delete subscription',
     description: 'Soft-deletes a subscription (sets `status` to `deleted`; deliveries stop). Requires `indexer.subscription.delete`.',
-    params: [{ name: 'subscriptionId', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
-  },
-  'GET /v1/indexer/logs': {
-    tag: 'Indexer',
-    operationId: 'listDeliveryLogs',
-    summary: 'List delivery logs',
-    description: 'Returns a paginated list of webhook delivery attempts. Requires `indexer.history.read`.',
-    params: [
-      { name: 'subscriptionId', in: 'query', schema: { type: 'string' }, description: 'Filter by subscription.' },
-      { name: 'status', in: 'query', schema: { type: 'string', enum: ['delivered', 'failed'] }, description: 'Filter by delivery status.' },
-      { name: 'eventType', in: 'query', schema: { type: 'string' }, description: 'Catalog key (e.g. `transfer`).' },
-      { name: 'network', in: 'query', schema: { type: 'string', enum: NETWORKS }, description: 'Filter by network.' },
-      { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: 'Page number.' },
-      { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Page size (max 200).' },
-    ],
-  },
-  'GET /v1/indexer/logs/{logId}': {
-    tag: 'Indexer',
-    operationId: 'getDeliveryLog',
-    summary: 'Get delivery log',
-    description: 'Fetches one delivery log. Requires `indexer.history.read`.',
-    params: [{ name: 'logId', in: 'path', required: true, schema: { type: 'string' }, description: 'Delivery log id.' }],
-  },
-  'POST /v1/indexer/logs/resend': {
-    tag: 'Indexer',
-    operationId: 'resendWebhooks',
-    summary: 'Resend webhooks',
-    description: 'Queues one or more delivery logs to be re-sent. Requires `indexer.webhook.replay`. Unknown ids are reported in `notFound` rather than failing the request.',
-    requestBody: {
-      schema: {
-        type: 'object',
-        required: ['logIds'],
-        properties: {
-          logIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 100, description: '1–100 delivery log ids to replay.' },
-        },
-      },
-    },
+    params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
   },
 
   // ---- Tokenization (from docs/tokenization.json → "Tokenization Service") ----
@@ -680,6 +808,7 @@ const OVERRIDES = {
 
 const TAGS = [
   { name: 'Auth-Edge', description: 'OAuth 2.0 token issuance. Exchange a project API key for a short-lived bearer token that authorizes every other Infra API call.' },
+  { name: 'Projects', description: 'Manage the calling project itself: rotate its API key pair and control which IP addresses may authenticate with it.' },
   { name: 'Payments', description: 'List project and subscription payments, and mint virtual bank accounts (via KoraPay) for wallet top-ups and subscriptions.' },
   { name: 'Products', description: 'Browse the products and capabilities available to your project. Each product maps to a plan and a set of capability keys.' },
   { name: 'Subscriptions', description: "List available plans and manage your project's subscriptions." },
@@ -770,6 +899,7 @@ const paths = {};
 const missing = [];
 
 for (const [key, sources] of groups) {
+  if (SKIP.has(key)) continue;
   const ov = OVERRIDES[key];
   if (!ov) { missing.push(key); continue; }
   const sp = key.indexOf(' ');
@@ -787,6 +917,7 @@ for (const [key, sources] of groups) {
     if (!have.has('query:' + qk)) params.push({ name: qk, in: 'query', schema: { type: 'string' } });
   }
   params.forEach((p) => { if (p.in === 'path') p.required = true; });
+  if (NGROK_TESTING) params.push({ ...NGROK_HEADER });
 
   // Request body
   let requestBody;
@@ -794,7 +925,9 @@ for (const [key, sources] of groups) {
   if (ov.requestBody || bodied.length) {
     const content = { 'application/json': {} };
     if (ov.requestBody && ov.requestBody.schema) content['application/json'].schema = ov.requestBody.schema;
-    if (bodied.length === 1) {
+    if (ov.requestBody && ov.requestBody.examples) {
+      content['application/json'].examples = ov.requestBody.examples;
+    } else if (bodied.length === 1) {
       content['application/json'].example = looseParse(bodied[0].body);
     } else if (bodied.length > 1) {
       const examples = {};
@@ -833,6 +966,19 @@ for (const [key, sources] of groups) {
       };
     }
   }
+  // setResponses fully REPLACES the response for a code (schema + examples), for
+  // operations whose real contract is richer than the raw Postman example (e.g. a
+  // discriminated union). Unlike addResponses, it overwrites an existing code.
+  if (ov.setResponses) {
+    for (const code of Object.keys(ov.setResponses)) {
+      const r = ov.setResponses[code];
+      const media = {};
+      if (r.schema) media.schema = r.schema;
+      if (r.examples) media.examples = r.examples;
+      else if (r.example !== undefined) media.example = r.example;
+      responses[code] = { description: r.description || CODE_TEXT[code] || 'Response', content: { 'application/json': media } };
+    }
+  }
 
   const op = {
     tags: [ov.tag],
@@ -863,7 +1009,7 @@ const spec = {
       'REST API reference for Convexity Infra — the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token minted by Auth-Edge.',
     contact: { name: 'Convexity Infra', url: 'https://withconvexity.com', email: 'infra@withconvexity.com' },
   },
-  servers: [{ url: SERVER, description: 'Convexity Infra API' }],
+  servers: SERVERS,
   security: [{ bearerAuth: [] }],
   tags: TAGS,
   paths,

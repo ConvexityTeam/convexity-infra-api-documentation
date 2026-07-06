@@ -44,7 +44,7 @@ When a subscribed event is decoded, the service sends an HTTP `POST` to your
 subscription's `webhookUrl` with a JSON body and an `X-Indexer-Signature` header.
 Acknowledge with any `2xx` response — a non-2xx response or a timeout is recorded as a
 **failed** delivery and may be retried. You can inspect every attempt and replay
-failures via the [delivery logs](/api-reference/indexer/list-delivery-logs).
+failures via the delivery logs.
 
 ```json
 {

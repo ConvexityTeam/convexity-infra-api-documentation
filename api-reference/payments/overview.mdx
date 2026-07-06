@@ -4,8 +4,9 @@ description: "Payment records and virtual bank accounts for wallet top-ups and s
 ---
 
 The **Payments** API lets you list the payments collected for your project and mint
-one-time virtual bank accounts (via KoraPay) that settle into a wallet top-up or a
-subscription.
+one-time deposit accounts that settle into a wallet top-up or a subscription. Depending
+on the settlement rail, a deposit account is either a **fiat bank account** (via KoraPay)
+or a **stablecoin deposit wallet**.
 
 ## The payment object
 
@@ -30,17 +31,46 @@ subscription.
 | `createdAt` | `string` | ISO 8601 UTC timestamp. |
 | `updatedAt` | `string` | ISO 8601 UTC timestamp. |
 
-## The virtual account object
+## The deposit account object
 
-Returned by [Request virtual account](/api-reference/payments/request-virtual-account).
-The account is bound to a single expected amount and expires.
+Returned by [Create deposit account](/api-reference/payments/create-deposit-account) in the
+`data` array — one entry per active provider. Each account is bound to a single expected
+amount and expires.
+
+The object is a **discriminated union on `kind`**: the keys present depend on the rail, and
+you only ever receive the keys for that rail. Always branch on `kind` — do not assume a field
+exists across both.
+
+<Warning>
+  A `FIAT` account carries **no** on-chain keys (`walletAddress`, `token`, `chainId`, …) and a
+  `STABLECOIN` account carries **no** bank keys (`accountNumber`, `bankName`, …). The
+  irrelevant keys are **absent**, not `null`.
+</Warning>
+
+### `FIAT` — bank transfer
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
-| `accountNumber` | `string` | Virtual bank account number to fund. |
+| `kind` | `string` | Always `FIAT`. |
+| `accountNumber` | `string` | Virtual bank account number to pay into. |
 | `accountName` | `string` | Account holder name. |
 | `bankName` | `string` | Bank the account is held with. |
 | `bankCode` | `string` | Bank code. |
 | `reference` | `string` | Reference that ties the funding to this account. |
-| `amountExpected` | `number` | Exact amount the account is bound to. |
-| `expiryAt` | `string` | ISO 8601 UTC expiry — fund before this time. |
+| `amountExpected` | `number` | Exact amount to pay, in **NGN**. |
+| `expiryAt` | `string` | ISO 8601 UTC expiry — pay before this time (~1h). |
+
+### `STABLECOIN` — on-chain deposit
+
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `kind` | `string` | Always `STABLECOIN`. |
+| `walletAddress` | `string` | Temporary on-chain deposit address to send tokens to. |
+| `token` | `string` | Token symbol (e.g. `USDC`). |
+| `contractAddress` | `string` | Token contract address. |
+| `network` | `string` | Chain family (e.g. `EVM`). |
+| `blockchainNetwork` | `string` | Human-readable network name (e.g. `Base`). |
+| `chainId` | `integer` | EVM chain id (e.g. `8453`). |
+| `reference` | `string` | Reference that ties the funding to this wallet. |
+| `amountExpected` | `number` | Exact amount to send, in **token major units** (e.g. `15` = 15 USDC). |
+| `expiryAt` | `string` | ISO 8601 UTC expiry — send before this time (~30m). |
