@@ -47,12 +47,77 @@ accessing another business's wallet returns `403`.
 | `tokenAddress` | `string \| null` | ERC-20 contract, or `null` for a native transfer. |
 | `data` | `string \| null` | Calldata (hex), if any. |
 | `value` | `string \| null` | Native value, if any. |
-| `txHash` | `string` | On-chain transaction hash. |
-| `status` | `string` | e.g. `COMPLETED`. |
-| `gasUsed` | `string` | Gas units consumed. |
-| `feeWei` | `string` | Fee paid, in wei. |
+| `txHash` | `string \| null` | On-chain transaction hash; `null` until broadcast. |
+| `status` | `string` | `PENDING`, `PROCESSING`, `COMPLETED`, or `FAILED`. |
+| `gasUsed` | `string \| null` | Gas units consumed; set once mined (including on revert). |
+| `feeWei` | `string \| null` | Fee paid in the chain's smallest unit; set even on a mined-but-reverted transfer. |
+| `error` | `string \| null` | Failure reason; present only when `status` is `FAILED`. |
 | `createdAt` | `string` | ISO 8601 UTC timestamp. |
 | `updatedAt` | `string` | ISO 8601 UTC timestamp. |
+
+## Transfer lifecycle and outcome delivery
+
+[Initiate transfer](/api-reference/wallet/initiate-transfer) is **asynchronous by
+default**: the request is validated and recorded, and the API answers `202` with
+the `PENDING` transaction while the on-chain execution continues. `status` moves
+through:
+
+```
+PENDING ─▶ PROCESSING ─▶ COMPLETED
+   │            └───────▶ FAILED      (broadcast, then reverted on-chain)
+   └────────────────────▶ FAILED      (rejected before broadcast)
+```
+
+You get the outcome three ways — use them together:
+
+1. **Poll** [Get transaction by id](/api-reference/wallet/get-transaction-by-id)
+   with the `data.id` from the `202` (e.g. every 2–3 seconds) until `status` is
+   `COMPLETED` or `FAILED`. This endpoint is always **authoritative**.
+2. **Outcome webhook** — pass `webhookUrl` in the initiate body and the final
+   transaction is POSTed to you (see below).
+3. **Reconcile** anything unresolved on your side with
+   [Get transaction history](/api-reference/wallet/get-transaction-history)
+   filtered by `status=PENDING` or `status=PROCESSING`.
+
+Prefer holding the request open instead? Pass `waitForCompletion: true` to get the
+legacy synchronous behavior — `201` (completed) or `422` (failed) with the settled
+result. Expect 3–30s latency depending on the chain.
+
+<Note>
+  Lost the transaction id? Re-send the initiate request with the **same
+  `Idempotency-Key`** — the original `202` response, including the same `data.id`,
+  is replayed without creating a second transfer.
+</Note>
+
+## Outcome webhook
+
+When you pass `webhookUrl`, the service POSTs the final transaction there once
+execution settles — in both async and sync modes:
+
+```json
+{
+  "event": "wallet.transfer.completed",
+  "timestamp": "2026-07-10T22:04:11.000Z",
+  "data": { "id": "9a1b…", "status": "COMPLETED", "txHash": "0xabc…", "…": "…" }
+}
+```
+
+`event` is `wallet.transfer.completed` or `wallet.transfer.failed`; `data` is the
+full transaction object, including `explorerTxUrl` and (on failure) `error`.
+
+- **Signature** — each delivery carries `x-wallet-timestamp` and
+  `x-wallet-signature`, where the signature is
+  `HMAC-SHA256("<timestamp>.<rawBody>")` in hex, keyed with the webhook signing
+  secret shared with you during onboarding. Verify it and reject timestamps older
+  than 5 minutes to block replays.
+- **Retries** — 4 attempts (1s / 5s / 15s backoff, 10s timeout each). Respond
+  `2xx` quickly, before running your own processing.
+- **Duplicates are possible** — key your handling on `data.id`.
+- **Best-effort** — treat the webhook as a notification and confirm via
+  [Get transaction by id](/api-reference/wallet/get-transaction-by-id). If no
+  webhook arrives within ~30 seconds, fall back to polling.
+- **URL rules** — `https` only in production; localhost, private, and
+  link-local addresses are rejected with `400 INVALID_WEBHOOK_URL`.
 
 ## The balance object
 

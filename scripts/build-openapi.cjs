@@ -162,7 +162,7 @@ const OVERRIDES = {
     operationId: 'createDepositAccount',
     summary: 'Create deposit account',
     description:
-      'Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind` — do not assume a field exists across both rails.\n\n**FX rate lock** — every amount in the response is priced at a single NGN/USD rate, returned as `fxRate` (USD per 1 NGN). The rate is locked until `expiryAt`: the deposit settles at the quoted rate even if the market moves inside the deposit window.\n\n**Stablecoin peg** — a stablecoin quote is denominated in the token\'s peg currency (`pegCurrency`). USD-pegged tokens (USDC) quote the USD equivalent; **cNGN is 1:1 with the naira**, so its `amountExpected` *is* the naira amount and `amountExpectedNgn` carries the naira value to display to the payer.\n\n**Upgrades are prorated** — if the project already holds an active paid subscription to a different plan of the *same product*, the unused value of that subscription (`current plan price × fraction of the period remaining`) is credited against the new plan\'s price and only the difference is charged. All response amounts already reflect the credit. On settlement the old subscription is cancelled and its product access is replaced by the new plan\'s. If the credit would cover the entire new price (a downgrade), the request is rejected. Renewals need no special field: send the same `planId` again and the existing subscription is renewed.',
+      'Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind` — do not assume a field exists across both rails.\n\n**FX rate lock** — every amount in the response is priced at a single NGN/USD rate, returned as `fxRate` (USD per 1 NGN). The rate is locked until `expiryAt`: the deposit settles at the quoted rate even if the market moves inside the deposit window.\n\n**Stablecoin peg** — a stablecoin quote is denominated in the token\'s peg currency (`pegCurrency`). USD-pegged tokens (USDC) quote the USD equivalent; **cNGN is 1:1 with the naira**, so its `amountExpected` *is* the naira amount and `amountExpectedNgn` carries the naira value to display to the payer.\n\n**Upgrades are prorated** — if the project already holds an active paid subscription to a different plan of the *same product*, the unused value of that subscription (`current plan price × fraction of the period remaining`) is credited against the new plan\'s price and only the difference is charged. All response amounts already reflect the credit. On settlement the old subscription is cancelled and its product access is replaced by the new plan\'s. Moving from a **free** plan works the same way with no credit (full price, free subscription and grant replaced). If the credit would cover the entire new price (a downgrade), the request is rejected. Renewals need no special field: send the same `planId` again and the existing subscription is renewed.',
     params: [
       { name: 'providerType', in: 'query', schema: { type: 'string', enum: ['FIAT', 'STABLECOIN'] }, description: 'Restrict settlement to one rail. Omit to mint an account for every active provider.' },
     ],
@@ -415,7 +415,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'initiateTransfer',
     summary: 'Initiate transfer',
-    description: 'Submits a token (or native) transfer from a derived wallet. On EVM testnets gas can be sponsored; on mainnet gas is debited from the business USD balance. Requires the `wallet.transfer.create` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
+    description: 'Submits a token (or native) transfer from a derived wallet. **Asynchronous by default**: the request is validated, recorded, and answered `202` with the `PENDING` transaction while the on-chain execution continues — poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open (typically 3–30s) and answers `201` (completed) or `422` (failed). On EVM testnets gas can be sponsored; on mainnet gas is debited from the business USD balance. Requires the `wallet.transfer.create` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
@@ -429,16 +429,54 @@ const OVERRIDES = {
           chainId: { type: 'integer', description: 'Target chain id. Use `84532` (Base Sepolia) for sponsored testnet transfers. Required for EVM.' },
           tokenAddress: { type: 'string', description: 'ERC-20 token contract. Omit for a native transfer.' },
           cNGN: { type: 'boolean', description: 'Optional. Set to `true` to transfer cNGN. Defaults to `false`.' },
+          waitForCompletion: { type: 'boolean', description: 'Optional. `true` = legacy synchronous mode: hold the request open for the final outcome (`201`/`422`) instead of `202` + poll. Defaults to `false`.' },
+          webhookUrl: { type: 'string', format: 'uri', maxLength: 2048, description: 'Optional. POST the final transaction here once execution settles (`wallet.transfer.completed` / `wallet.transfer.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried — see [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).' },
         },
       },
       examples: {
         byAddressIndex: {
-          summary: 'From HD addressIndex',
-          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true },
+          summary: 'From HD addressIndex (async + webhook)',
+          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true, webhookUrl: 'https://example.com/hooks/wallet' },
         },
         byAddress: {
           summary: 'From full wallet address',
           value: { fromAddress: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true },
+        },
+        waitForCompletion: {
+          summary: 'Legacy synchronous mode',
+          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true, waitForCompletion: true },
+        },
+      },
+    },
+    setResponses: {
+      202: {
+        description: 'Accepted (default) — the transfer is recorded and executing. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.',
+        example: {
+          status: true,
+          message: 'Transfer accepted',
+          data: {
+            id: '9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9',
+            type: 'TRANSFER',
+            chainType: 'EVM',
+            network: 'MAINNET',
+            chainId: 8453,
+            signerType: 'BUSINESS_HD',
+            fromAddress: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+            addressIndex: 12,
+            toAddress: '0x2222222222222222222222222222222222222222',
+            amount: '150.00',
+            tokenAddress: '0x52828daa48C1a9A06F37500882b42daf0bE04C3B',
+            data: null,
+            value: null,
+            txHash: null,
+            status: 'PENDING',
+            gasUsed: null,
+            feeWei: null,
+            explorerUrl: 'https://basescan.org',
+            explorerTxUrl: null,
+            createdAt: '2026-07-10T19:00:00.000Z',
+            updatedAt: '2026-07-10T19:00:00.000Z',
+          },
         },
       },
     },
@@ -459,8 +497,8 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'getTransaction',
     summary: 'Get transaction by id',
-    description: 'Fetches a single transaction record. Requires `wallet.transfer.read`.',
-    params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Transaction id.' }],
+    description: 'Fetches a single transaction record. This is the **authoritative** view of a transfer\'s outcome — poll it after an async `202` (e.g. every 2–3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.transfer.read`.',
+    params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Transaction id (`data.id` from the initiate response).' }],
   },
   'GET /v1/wallet/balance': {
     tag: 'Wallet',

@@ -120,6 +120,9 @@ of the same product**, a subscription request is treated as an upgrade:
 - When the payment settles, the new subscription starts a full fresh period,
   the old subscription is cancelled, and its product access is replaced by the
   new plan's.
+- Moving from a **free** plan to a paid plan of the same product works the same
+  way, just with no credit: full price is charged, and the free subscription
+  and its access grant are replaced on settlement.
 - If the credit would cover the entire new price (a downgrade or near-equal
   switch), the request is rejected — no-charge plan switches are not supported.
 
