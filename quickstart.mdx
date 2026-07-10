@@ -1,47 +1,89 @@
 ---
 title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+description: "Mint a token, make your first call, and fund your project — in about five minutes."
+icon: rocket
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+This walkthrough takes you from an API key to a funded, subscribed project. Every
+Infra service follows the same conventions, so once these three calls work you can
+integrate any endpoint in the reference.
 
 ## Prerequisites
 
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
+- A project **API key** (`sk_live_...` or a test key). Keys are issued by the
+  Convexity team — email [infra@withconvexity.com](mailto:infra@withconvexity.com)
+  to register.
+- Any HTTP client. The examples use `curl`.
 
 ## Get started
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+  <Step title="Exchange your API key for a token">
+    Every endpoint (except this one) requires an OAuth 2.0 bearer token. Mint one
+    with the `client_credentials` grant:
 
     ```bash
-    npm install your-package
+    curl -X POST https://api.withconvexity.com/v1/oauth/token \
+      -H "Content-Type: application/json" \
+      -d '{
+        "grant_type": "client_credentials",
+        "client_secret": "sk_live_<your_secret_key>"
+      }'
     ```
+
+    The response contains a short-lived `access_token` (a JWT). Send it as
+    `Authorization: Bearer <access_token>` on every call, and mint a new one when
+    it expires. See [Authentication](/getting-started/authentication) for scopes
+    and token claims.
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+
+  <Step title="Make your first call">
+    List the plans available to your project:
 
     ```bash
-    your-cli init
+    curl https://api.withconvexity.com/v1/subscriptions/plans \
+      -H "Authorization: Bearer <access_token>"
     ```
+
+    Every response uses the same envelope — `{ "status": true, "message": "...",
+    "data": ... }` — and every error shares one shape. See
+    [Conventions](/getting-started/conventions) and
+    [Errors](/getting-started/errors).
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+
+  <Step title="Fund your project">
+    Subscribe to a plan (or top up your wallet balance) by minting a one-time
+    **deposit account**:
 
     ```bash
-    your-cli start
+    curl -X POST https://api.withconvexity.com/v1/payments/subscribe \
+      -H "Authorization: Bearer <access_token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "purpose": "SUBSCRIPTION",
+        "planId": 42,
+        "billingCycle": "MONTHLY"
+      }'
     ```
+
+    The response contains one account per active settlement rail — a bank account
+    for naira transfers and/or an on-chain wallet for stablecoins (USDC, cNGN).
+    Pay the exact `amountExpected` before `expiryAt`; the payment settles
+    automatically and your subscription activates. The full flow, including
+    stablecoin deposits and upgrade proration, is covered in
+    [Fund and subscribe](/guides/fund-and-subscribe).
+  </Step>
+
+  <Step title="Build with the core services">
+    You're authorized and billed — now integrate the core APIs:
+    [Wallet](/api-reference/wallet/generate-wallets) for HD wallets and transfers,
+    [Tokenization](/api-reference/tokenization/create-token) for issuing tokenized
+    assets, and [Blockchain Events](/api-reference/indexer/list-event-catalog) for
+    streaming decoded on-chain events to your webhooks.
   </Step>
 </Steps>
 
 <Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
-
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+  Stuck? Email [infra@withconvexity.com](mailto:infra@withconvexity.com) — include
+  the `message` from the error envelope and the request path.
 </Tip>

@@ -35,6 +35,7 @@
       {
         "group": "Getting Started",
         "pages": [
+          "quickstart",
           "getting-started/authentication",
           "getting-started/conventions",
           "getting-started/errors"
@@ -42,7 +43,7 @@
       },
       {
         "group": "Guides",
-        "pages": ["guides/indexer-webhooks"]
+        "pages": ["guides/fund-and-subscribe", "guides/indexer-webhooks"]
       },
       {
         "group": "SDKs",
