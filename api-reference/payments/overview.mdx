@@ -58,6 +58,7 @@ exists across both.
 | `bankCode` | `string` | Bank code. |
 | `reference` | `string` | Reference that ties the funding to this account. |
 | `amountExpected` | `number` | Exact amount to pay, in **NGN**. |
+| `fxRate` | `number` | NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`. |
 | `expiryAt` | `string` | ISO 8601 UTC expiry — pay before this time (~1h). |
 
 ### `STABLECOIN` — on-chain deposit
@@ -66,11 +67,47 @@ exists across both.
 |-----------|------|-------------|
 | `kind` | `string` | Always `STABLECOIN`. |
 | `walletAddress` | `string` | Temporary on-chain deposit address to send tokens to. |
-| `token` | `string` | Token symbol (e.g. `USDC`). |
+| `token` | `string` | Token symbol (e.g. `USDC`, `cNGN`). |
+| `pegCurrency` | `string` | Fiat peg of the token: `USD` (USDC) or `NGN` (cNGN, 1:1 naira). |
 | `contractAddress` | `string` | Token contract address. |
 | `network` | `string` | Chain family (e.g. `EVM`). |
 | `blockchainNetwork` | `string` | Human-readable network name (e.g. `Base`). |
 | `chainId` | `integer` | EVM chain id (e.g. `8453`). |
 | `reference` | `string` | Reference that ties the funding to this wallet. |
-| `amountExpected` | `number` | Exact amount to send, in **token major units** (e.g. `15` = 15 USDC). |
+| `amountExpected` | `number` | Exact amount to send, in **token major units**, denominated in the token's peg currency (e.g. `15` = 15 USDC). |
+| `amountExpectedNgn` | `number` | Naira value to display to the payer. Present **only** for naira-pegged tokens (cNGN), where it equals `amountExpected`. |
+| `fxRate` | `number` | NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`. |
 | `expiryAt` | `string` | ISO 8601 UTC expiry — send before this time (~30m). |
+
+<Tip>
+  For a cNGN deposit, show the payer the naira value, e.g.
+  `Send ₦22,556.39 (22,556.39 cNGN)`. For USD-pegged tokens, show the token
+  amount, e.g. `Send 15 USDC`.
+</Tip>
+
+## FX rate lock
+
+Every amount in a deposit-account response is priced at a single NGN/USD rate,
+returned as `fxRate` (USD per 1 NGN). The rate is **locked for the life of the
+account**: when the deposit lands, settlement converts at the quoted rate — not
+the live market rate — so what the payer owes and what gets credited can't
+drift inside the deposit window. After `expiryAt` the lock (and the account)
+expires; request a new account to get a fresh rate.
+
+## Subscription upgrades are prorated
+
+If the project already holds an **active paid subscription to a different plan
+of the same product**, a subscription request is treated as an upgrade:
+
+- The unused value of the current subscription — `current plan price × fraction
+  of the billing period remaining` — is credited against the new plan's price.
+- Only the difference is charged. All amounts in the response already reflect
+  the credit, priced at the locked `fxRate`.
+- When the payment settles, the new subscription starts a full fresh period,
+  the old subscription is cancelled, and its product access is replaced by the
+  new plan's.
+- If the credit would cover the entire new price (a downgrade or near-equal
+  switch), the request is rejected — no-charge plan switches are not supported.
+
+No special request field is needed: upgrades are detected server-side, and a
+renewal is just a new request with the same `planId`.
