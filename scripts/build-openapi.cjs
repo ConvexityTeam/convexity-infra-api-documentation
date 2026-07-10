@@ -162,7 +162,7 @@ const OVERRIDES = {
     operationId: 'createDepositAccount',
     summary: 'Create deposit account',
     description:
-      'Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind` — do not assume a field exists across both rails.',
+      'Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind` — do not assume a field exists across both rails.\n\n**FX rate lock** — every amount in the response is priced at a single NGN/USD rate, returned as `fxRate` (USD per 1 NGN). The rate is locked until `expiryAt`: the deposit settles at the quoted rate even if the market moves inside the deposit window.\n\n**Stablecoin peg** — a stablecoin quote is denominated in the token\'s peg currency (`pegCurrency`). USD-pegged tokens (USDC) quote the USD equivalent; **cNGN is 1:1 with the naira**, so its `amountExpected` *is* the naira amount and `amountExpectedNgn` carries the naira value to display to the payer.\n\n**Upgrades are prorated** — if the project already holds an active paid subscription to a different plan of the *same product*, the unused value of that subscription (`current plan price × fraction of the period remaining`) is credited against the new plan\'s price and only the difference is charged. All response amounts already reflect the credit. On settlement the old subscription is cancelled and its product access is replaced by the new plan\'s. If the credit would cover the entire new price (a downgrade), the request is rejected. Renewals need no special field: send the same `planId` again and the existing subscription is renewed.',
     params: [
       { name: 'providerType', in: 'query', schema: { type: 'string', enum: ['FIAT', 'STABLECOIN'] }, description: 'Restrict settlement to one rail. Omit to mint an account for every active provider.' },
     ],
@@ -173,9 +173,8 @@ const OVERRIDES = {
         properties: {
           purpose: { type: 'string', enum: ['WALLET_TOPUP', 'SUBSCRIPTION'], description: 'Settlement target for the funded account.' },
           amount: { type: 'number', description: 'Wallet top-up: positive amount in USD major units (e.g. `15` = $15). The account is bound to this exact amount.' },
-          planId: { type: 'integer', description: 'Subscription: positive plan id to subscribe to.' },
-          billingCycle: { type: 'string', enum: ['MONTHLY', 'YEARLY'], description: 'Subscription: defaults to `MONTHLY`.' },
-          subscriptionId: { type: 'string', description: 'Subscription: existing subscription to renew/charge.' },
+          planId: { type: 'integer', description: 'Subscription: positive plan id to subscribe to. Renewals and upgrades are resolved server-side from this — no subscription id is sent.' },
+          billingCycle: { type: 'string', enum: ['MONTHLY', 'YEARLY'], description: 'Subscription: **required**. Sizes the paid period.' },
           description: { type: 'string', description: 'Free-text note (max 500 chars).' },
         },
       },
@@ -206,6 +205,7 @@ const OVERRIDES = {
                       bankCode: { type: 'string', description: 'Bank code.' },
                       reference: { type: 'string', description: 'Reference tying the funding to this account.' },
                       amountExpected: { type: 'number', description: 'Amount to pay, in NGN.' },
+                      fxRate: { type: 'number', description: 'NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`; settlement uses this rate.' },
                       expiryAt: { type: 'string', format: 'date-time', description: 'ISO 8601 expiry — pay before this time (~1h).' },
                     },
                   },
@@ -217,13 +217,16 @@ const OVERRIDES = {
                     properties: {
                       kind: { type: 'string', enum: ['STABLECOIN'], description: 'Rail discriminant.' },
                       walletAddress: { type: 'string', description: 'Temporary on-chain deposit address to send tokens to.' },
-                      token: { type: 'string', description: 'Token symbol (e.g. `USDC`).' },
+                      token: { type: 'string', description: 'Token symbol (e.g. `USDC`, `cNGN`).' },
+                      pegCurrency: { type: 'string', enum: ['USD', 'NGN'], description: 'Fiat currency the token is pegged to: `USD` (USDC) or `NGN` (cNGN, 1:1 naira).' },
                       contractAddress: { type: 'string', description: 'Token contract address.' },
                       network: { type: 'string', description: 'Chain family (e.g. `EVM`).' },
                       blockchainNetwork: { type: 'string', description: 'Human-readable network name (e.g. `Base`).' },
                       chainId: { type: 'integer', description: 'EVM chain id (e.g. `8453`).' },
                       reference: { type: 'string', description: 'Reference tying the funding to this wallet.' },
-                      amountExpected: { type: 'number', description: 'Amount to send, in token major units (e.g. `15` = 15 USDC).' },
+                      amountExpected: { type: 'number', description: 'Amount to send, in token major units (e.g. `15` = 15 USDC). Denominated in the token\'s peg currency.' },
+                      amountExpectedNgn: { type: 'number', description: 'Naira value to display to the payer. Present only for naira-pegged tokens (cNGN), where it equals `amountExpected`.' },
+                      fxRate: { type: 'number', description: 'NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`; settlement uses this rate.' },
                       expiryAt: { type: 'string', format: 'date-time', description: 'ISO 8601 expiry — send before this time (~30m).' },
                     },
                   },
@@ -236,11 +239,15 @@ const OVERRIDES = {
         examples: {
           fiat: {
             summary: 'FIAT — bank transfer',
-            value: { status: true, message: 'Virtual account created successfully', data: [{ kind: 'FIAT', accountNumber: '0123456789', accountName: 'Acme Ltd / Konga', bankName: 'Providus Bank', bankCode: '001', reference: 'ref-1', amountExpected: 7500, expiryAt: '2026-07-03T12:00:00.000Z' }] },
+            value: { status: true, message: 'Virtual account created successfully', data: [{ kind: 'FIAT', accountNumber: '0123456789', accountName: 'Acme Ltd / Konga', bankName: 'Providus Bank', bankCode: '001', reference: 'ref-1', amountExpected: 7500, fxRate: 0.000665, expiryAt: '2026-07-03T12:00:00.000Z' }] },
           },
           stablecoin: {
-            summary: 'STABLECOIN — on-chain deposit',
-            value: { status: true, message: 'Deposit wallet created successfully', data: [{ kind: 'STABLECOIN', walletAddress: '0x9aE4f2b1c3D5e6F7089a1B2c3D4e5F60718293aA', token: 'USDC', contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', network: 'EVM', blockchainNetwork: 'Base', chainId: 8453, reference: 'ref-2', amountExpected: 15, expiryAt: '2026-07-03T11:30:00.000Z' }] },
+            summary: 'STABLECOIN — USD-pegged (USDC)',
+            value: { status: true, message: 'Deposit wallet created successfully', data: [{ kind: 'STABLECOIN', walletAddress: '0x9aE4f2b1c3D5e6F7089a1B2c3D4e5F60718293aA', token: 'USDC', pegCurrency: 'USD', contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', network: 'EVM', blockchainNetwork: 'Base', chainId: 8453, reference: 'ref-2', amountExpected: 15, fxRate: 0.000665, expiryAt: '2026-07-03T11:30:00.000Z' }] },
+          },
+          stablecoinCngn: {
+            summary: 'STABLECOIN — naira-pegged (cNGN)',
+            value: { status: true, message: 'Deposit wallet created successfully', data: [{ kind: 'STABLECOIN', walletAddress: '0xEf6943Cc49A77EE4008e4228A96ca64d9D04a01D', token: 'cNGN', pegCurrency: 'NGN', contractAddress: '0xe2387F04d3858e7Cb64Ef5Ed6617f9B2fcEEAfa2', network: 'EVM', blockchainNetwork: 'Base', chainId: 8453, reference: 'ref-3', amountExpected: 22556.39, amountExpectedNgn: 22556.39, fxRate: 0.000665, expiryAt: '2026-07-03T11:30:00.000Z' }] },
           },
           freePlan: {
             summary: 'Free plan — activated, no account',
