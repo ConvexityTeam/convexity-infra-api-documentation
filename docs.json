@@ -10,10 +10,10 @@
   },
   "fonts": {
     "heading": {
-      "family": "Blinker"
+      "family": "Space Grotesk"
     },
     "body": {
-      "family": "Blinker"
+      "family": "Inter"
     }
   },
   "logo": {
