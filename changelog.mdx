@@ -4,6 +4,29 @@ description: "Notable changes and additions to the Convexity Infra API."
 icon: clock-rotate-left
 ---
 
+<Update label="July 10, 2026" description="Wallet">
+  ## Asynchronous transfers and outcome webhooks
+
+  [Initiate transfer](/api-reference/wallet/initiate-transfer) no longer holds the
+  request open while the transfer executes on-chain:
+
+  - **Async by default** — the endpoint now answers `202 Accepted` with the
+    `PENDING` transaction in ~half a second. Poll
+    [Get transaction by id](/api-reference/wallet/get-transaction-by-id) until
+    `status` is `COMPLETED` or `FAILED`. See
+    [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery).
+  - **Outcome webhook** — pass `webhookUrl` in the body and the final transaction
+    is POSTed to you, HMAC-signed (`x-wallet-signature` / `x-wallet-timestamp`)
+    and retried with backoff. See
+    [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).
+  - **`waitForCompletion: true`** preserves the previous synchronous behavior
+    (`201` completed / `422` failed with the settled result).
+
+  **Breaking change:** clients that relied on the default synchronous `201`/`422`
+  must either handle the new `202` + poll (or webhook) flow, or add
+  `waitForCompletion: true` to the request body.
+</Update>
+
 <Update label="July 10, 2026" description="Payments">
   ## cNGN deposits, FX rate lock, and prorated upgrades
 
