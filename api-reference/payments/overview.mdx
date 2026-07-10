@@ -5,8 +5,22 @@ description: "Payment records and virtual bank accounts for wallet top-ups and s
 
 The **Payments** API lets you list the payments collected for your project and mint
 one-time deposit accounts that settle into a wallet top-up or a subscription. Depending
-on the settlement rail, a deposit account is either a **fiat bank account** (via KoraPay)
-or a **stablecoin deposit wallet**.
+on the settlement rail, a deposit account is either a **fiat bank account** (bank
+transfer in NGN) or a **stablecoin deposit wallet** (USDC or cNGN, on-chain).
+
+## How funding works
+
+1. **Mint a deposit account** with [Create deposit account](/api-reference/payments/create-deposit-account),
+   stating the purpose: a subscription (`planId` + `billingCycle`) or a wallet
+   top-up (USD `amount`).
+2. **The payer sends the exact `amountExpected`** to the account before `expiryAt`
+   — a bank transfer for `FIAT`, an on-chain token transfer for `STABLECOIN`.
+3. **Settlement is automatic** — the deposit is verified, an idempotent payment
+   record is written, and the purpose is applied: the subscription activates (with
+   product access granted) or the wallet balance is credited.
+
+The step-by-step version, including per-rail payer instructions, lives in the
+[Fund and subscribe](/guides/fund-and-subscribe) guide.
 
 ## The payment object
 
@@ -15,8 +29,8 @@ or a **stablecoin deposit wallet**.
 | `id` | `string` | Unique payment id. |
 | `purpose` | `string` | `WALLET_TOPUP` or `SUBSCRIPTION`. |
 | `status` | `string` | `PENDING`, `SUCCESS`, `FAILED`, or `REFUNDED`. |
-| `amount` | `number` | Amount in fiat major units (e.g. `1500` = ₦1,500). |
-| `currency` | `string` | ISO currency code (e.g. `NGN`). |
+| `amount` | `number` | Amount in major units, denominated in `currency` (e.g. `1500` + `NGN` = ₦1,500). |
+| `currency` | `string` | ISO currency code the payment was collected in — `NGN` for bank transfers and cNGN, `USD` for USD-pegged stablecoins. |
 | `paymentRef` | `string` | Provider payment reference. |
 | `subscriptionId` | `string \| null` | Linked subscription, for `SUBSCRIPTION` payments. |
 | `projectId` | `string` | Project the payment belongs to. |

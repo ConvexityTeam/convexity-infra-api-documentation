@@ -4,6 +4,32 @@ description: "Notable changes and additions to the Convexity Infra API."
 icon: clock-rotate-left
 ---
 
+<Update label="July 10, 2026" description="Payments">
+  ## cNGN deposits, FX rate lock, and prorated upgrades
+
+  [Create deposit account](/api-reference/payments/create-deposit-account) gained
+  several capabilities:
+
+  - **cNGN settlement rail** — stablecoin accounts now expose `pegCurrency`
+    (`USD` or `NGN`); naira-pegged deposits include `amountExpectedNgn`, the naira
+    value to display to the payer.
+  - **FX rate lock** — every account returns `fxRate` (USD per 1 NGN), locked
+    until `expiryAt`. Settlement converts at the quoted rate, never the live one.
+  - **Prorated upgrades** — requesting a different plan of the same product while
+    an active paid subscription exists credits the unused time against the new
+    price. The old subscription is cancelled and its product access replaced on
+    settlement.
+
+  **Breaking changes:**
+
+  - `billingCycle` is now **required** for `SUBSCRIPTION` requests.
+  - `subscriptionId` was **removed** from the request body — renewals and
+    upgrades are resolved server-side from `planId`. Requests still sending it
+    are accepted; the field is ignored.
+
+  New guide: [Fund and subscribe](/guides/fund-and-subscribe).
+</Update>
+
 <Update label="June 21, 2026" description="v1.0.0">
   ## Initial release
 
