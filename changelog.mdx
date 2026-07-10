@@ -15,8 +15,9 @@ icon: clock-rotate-left
     [Get transaction by id](/api-reference/wallet/get-transaction-by-id) until
     `status` is `COMPLETED` or `FAILED`. See
     [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery).
-  - **Outcome webhook** — pass `webhookUrl` in the body and the final transaction
-    is POSTed to you, HMAC-signed (`x-wallet-signature` / `x-wallet-timestamp`)
+  - **Outcome webhook** — pass `webhookUrl` (and your own `webhookSecret`) in the
+    body and the final transaction is POSTed to you, HMAC-signed
+    (`x-wallet-signature` / `x-wallet-timestamp`) with the secret you supplied,
     and retried with backoff. See
     [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).
   - **`waitForCompletion: true`** preserves the previous synchronous behavior
