@@ -107,9 +107,11 @@ full transaction object, including `explorerTxUrl` and (on failure) `error`.
 
 - **Signature** — each delivery carries `x-wallet-timestamp` and
   `x-wallet-signature`, where the signature is
-  `HMAC-SHA256("<timestamp>.<rawBody>")` in hex, keyed with the webhook signing
-  secret shared with you during onboarding. Verify it and reject timestamps older
-  than 5 minutes to block replays.
+  `HMAC-SHA256("<timestamp>.<rawBody>")` in hex. Pass your own `webhookSecret`
+  (16–256 chars) alongside `webhookUrl` in the initiate request and verify with
+  the value you sent — no out-of-band secret exchange needed. The secret is held
+  in memory only, never persisted or logged. Reject timestamps older than 5
+  minutes to block replays.
 - **Retries** — 4 attempts (1s / 5s / 15s backoff, 10s timeout each). Respond
   `2xx` quickly, before running your own processing.
 - **Duplicates are possible** — key your handling on `data.id`.

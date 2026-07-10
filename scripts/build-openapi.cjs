@@ -431,12 +431,13 @@ const OVERRIDES = {
           cNGN: { type: 'boolean', description: 'Optional. Set to `true` to transfer cNGN. Defaults to `false`.' },
           waitForCompletion: { type: 'boolean', description: 'Optional. `true` = legacy synchronous mode: hold the request open for the final outcome (`201`/`422`) instead of `202` + poll. Defaults to `false`.' },
           webhookUrl: { type: 'string', format: 'uri', maxLength: 2048, description: 'Optional. POST the final transaction here once execution settles (`wallet.transfer.completed` / `wallet.transfer.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried — see [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).' },
+          webhookSecret: { type: 'string', minLength: 16, maxLength: 256, description: 'Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature — verify deliveries with the value you sent. Held in memory only; never persisted or logged.' },
         },
       },
       examples: {
         byAddressIndex: {
           summary: 'From HD addressIndex (async + webhook)',
-          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true, webhookUrl: 'https://example.com/hooks/wallet' },
+          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true, webhookUrl: 'https://example.com/hooks/wallet', webhookSecret: 'a-secret-you-generate-and-keep' },
         },
         byAddress: {
           summary: 'From full wallet address',
