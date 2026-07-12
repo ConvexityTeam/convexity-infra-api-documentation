@@ -57,10 +57,11 @@ accessing another business's wallet returns `403`.
 
 ## Transfer lifecycle and outcome delivery
 
-[Initiate transfer](/api-reference/wallet/initiate-transfer) is **asynchronous by
-default**: the request is validated and recorded, and the API answers `202` with
-the `PENDING` transaction while the on-chain execution continues. `status` moves
-through:
+[Initiate transfer](/api-reference/wallet/initiate-transfer) and sponsored
+[Sign transaction](/api-reference/wallet/sign-transaction) requests are
+**asynchronous by default**: the request is validated and recorded, and the API
+answers `202` with the `PENDING` transaction while the on-chain execution
+continues. `status` moves through:
 
 ```
 PENDING ─▶ PROCESSING ─▶ COMPLETED
@@ -80,8 +81,15 @@ You get the outcome three ways — use them together:
    filtered by `status=PENDING` or `status=PROCESSING`.
 
 Prefer holding the request open instead? Pass `waitForCompletion: true` to get the
-legacy synchronous behavior — `201` (completed) or `422` (failed) with the settled
-result. Expect 3–30s latency depending on the chain.
+legacy synchronous behavior — for transfers, `201` (completed) or `422` (failed)
+with the settled result; for signs, `200` with the relay result (`txHash`,
+`gasUsed`, `feeWei`). Expect 3–30s latency depending on the chain.
+
+<Note>
+  Signing on a non-EVM chain with an `addressIndex` is local-only — nothing is
+  broadcast, so there is no transaction to poll. Those requests always answer
+  `200` with the signed transaction, regardless of `waitForCompletion`.
+</Note>
 
 <Note>
   Lost the transaction id? Re-send the initiate request with the **same
@@ -102,8 +110,9 @@ execution settles — in both async and sync modes:
 }
 ```
 
-`event` is `wallet.transfer.completed` or `wallet.transfer.failed`; `data` is the
-full transaction object, including `explorerTxUrl` and (on failure) `error`.
+`event` is `wallet.transfer.completed` or `wallet.transfer.failed` for transfers,
+and `wallet.sign.completed` or `wallet.sign.failed` for sponsored signs; `data` is
+the full transaction object, including `explorerTxUrl` and (on failure) `error`.
 
 - **Signature** — each delivery carries `x-wallet-timestamp` and
   `x-wallet-signature`, where the signature is

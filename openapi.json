@@ -2613,7 +2613,7 @@
         ],
         "summary": "Sign transaction",
         "operationId": "signTransaction",
-        "description": "Signs (and, where applicable, sponsors and submits) a transaction from a derived wallet identified by `addressIndex`. Requires the `wallet.hd.sign` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).",
+        "description": "Signs (and, where applicable, sponsors and submits) a transaction from a derived wallet identified by `addressIndex`. **Asynchronous by default**, like transfers: sponsored signs are validated, recorded, and answered `202` with the `PENDING` transaction while the relay executes on-chain — poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open and answers `200` with the relay result (`txHash`, `gasUsed`, `feeWei`). Local-only signing (a non-EVM chain with `addressIndex` — nothing is broadcast) always answers `200` with the signed transaction. Requires the `wallet.hd.sign` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2679,20 +2679,55 @@
                         "description": "Calldata (hex)."
                       }
                     }
+                  },
+                  "waitForCompletion": {
+                    "type": "boolean",
+                    "description": "Optional. `true` = legacy synchronous mode: hold the request open for the relay outcome (`200` with `txHash`) instead of `202` + poll. Defaults to `false`."
+                  },
+                  "webhookUrl": {
+                    "type": "string",
+                    "format": "uri",
+                    "maxLength": 2048,
+                    "description": "Optional. POST the final transaction here once execution settles (`wallet.sign.completed` / `wallet.sign.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried — see [Outcome webhook](/api-reference/wallet/overview#outcome-webhook)."
+                  },
+                  "webhookSecret": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 256,
+                    "description": "Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature — verify deliveries with the value you sent. Held in memory only; never persisted or logged."
                   }
                 }
               },
-              "example": {
-                "chainType": "EVM",
-                "addressIndex": 12,
-                "chainId": 8453,
-                "transaction": {
-                  "to": "0x2222222222222222222222222222222222222222",
-                  "value": "0x0",
-                  "data": "0xa9059cbb0000000000000000000000002222222222222222222222222222222222222222000000000000000000000000000000000000000000000000000000000ee6b280",
-                  "gasLimit": "0x11170"
+              "examples": {
+                "asyncWithWebhook": {
+                  "summary": "Sponsored sign (async + webhook)",
+                  "value": {
+                    "chainType": "EVM",
+                    "chainId": 8453,
+                    "addressIndex": 12,
+                    "transaction": {
+                      "to": "0x2222222222222222222222222222222222222222",
+                      "value": "0",
+                      "data": "0xa9059cbb…"
+                    },
+                    "webhookUrl": "https://example.com/hooks/wallet",
+                    "webhookSecret": "a-secret-you-generate-and-keep"
+                  }
                 },
-                "cNGN": true
+                "waitForCompletion": {
+                  "summary": "Legacy synchronous mode",
+                  "value": {
+                    "chainType": "EVM",
+                    "chainId": 8453,
+                    "addressIndex": 12,
+                    "transaction": {
+                      "to": "0x2222222222222222222222222222222222222222",
+                      "value": "0",
+                      "data": "0xa9059cbb…"
+                    },
+                    "waitForCompletion": true
+                  }
+                }
               }
             }
           }
@@ -2710,6 +2745,40 @@
                   "message": "Transaction signed successfully",
                   "data": {
                     "signedTransaction": "0x02f8b18221058084...c0a0e1"
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted (default for sponsored signs) — the sign is recorded and relaying. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.",
+            "content": {
+              "application/json": {
+                "example": {
+                  "status": true,
+                  "message": "Sign accepted",
+                  "data": {
+                    "id": "9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9",
+                    "type": "CONTRACT_CALL",
+                    "chainType": "EVM",
+                    "network": "MAINNET",
+                    "chainId": 8453,
+                    "signerType": "BUSINESS_HD",
+                    "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+                    "addressIndex": 12,
+                    "toAddress": "0x2222222222222222222222222222222222222222",
+                    "amount": null,
+                    "tokenAddress": null,
+                    "data": "0xa9059cbb…",
+                    "value": "0",
+                    "txHash": null,
+                    "status": "PENDING",
+                    "gasUsed": null,
+                    "feeWei": null,
+                    "explorerUrl": "https://basescan.org",
+                    "explorerTxUrl": null,
+                    "createdAt": "2026-07-12T10:00:00.000Z",
+                    "updatedAt": "2026-07-12T10:00:00.000Z"
                   }
                 }
               }
