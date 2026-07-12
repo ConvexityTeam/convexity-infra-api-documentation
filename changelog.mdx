@@ -4,6 +4,32 @@ description: "Notable changes and additions to the Convexity Infra API."
 icon: clock-rotate-left
 ---
 
+<Update label="July 12, 2026" description="Wallet">
+  ## Asynchronous signing and sign-outcome webhooks
+
+  [Sign transaction](/api-reference/wallet/sign-transaction) now follows the same
+  asynchronous flow as transfers:
+
+  - **Async by default** — sponsored signs (where the platform relays and pays
+    gas) answer `202 Accepted` with the `PENDING` transaction while the relay
+    executes on-chain. Poll
+    [Get transaction by id](/api-reference/wallet/get-transaction-by-id) until
+    `status` is `COMPLETED` or `FAILED`. See
+    [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery).
+  - **Outcome webhook** — pass `webhookUrl` (and your own `webhookSecret`) in the
+    body and the final transaction is POSTed to you as `wallet.sign.completed` /
+    `wallet.sign.failed`, HMAC-signed and retried with backoff. See
+    [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).
+  - **`waitForCompletion: true`** preserves the previous synchronous behavior —
+    `200` with the relay result (`txHash`, `gasUsed`, `feeWei`).
+  - Local-only signing (a non-EVM chain with `addressIndex`; nothing is
+    broadcast) is unaffected and still answers `200` with the signed transaction.
+
+  **Breaking change:** clients that relied on the synchronous `200` from
+  sponsored signs must either handle the new `202` + poll (or webhook) flow, or
+  add `waitForCompletion: true` to the request body.
+</Update>
+
 <Update label="July 10, 2026" description="Wallet">
   ## Asynchronous transfers and outcome webhooks
 
