@@ -20,7 +20,7 @@
     "light": "/assets/convexity_main_logo.png",
     "dark": "/assets/convexity_main_logo.png"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "/assets/convexity_icon.png",
   "api": {
     "examples": {
       "languages": ["curl", "python", "javascript"]
