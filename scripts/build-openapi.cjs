@@ -20,7 +20,7 @@ const OUT = path.join(__dirname, '..', 'openapi.json');
 // the hosted "Try it" needs a public URL. Listing several renders a server dropdown —
 // the first is the default. Swap the public entry for your staging/tunnel URL as needed.
 const SERVERS = [
-  { url: 'https://api.withconvexity.com', description: 'Production' },
+  { url: 'https://api.convexity.tools', description: 'Production' },
 ];
 
 // Inbound provider callbacks — these are delivered TO your backend by KoraPay and the
