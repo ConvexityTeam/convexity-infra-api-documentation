@@ -12,7 +12,7 @@
   },
   "servers": [
     {
-      "url": "https://chump-eastbound-acquire.ngrok-free.dev",
+      "url": "https://api.convexity.tools",
       "description": "Production"
     }
   ],

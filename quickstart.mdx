@@ -23,7 +23,7 @@ integrate any endpoint in the reference.
     with the `client_credentials` grant:
 
     ```bash
-    curl -X POST https://api.withconvexity.com/v1/oauth/token \
+    curl -X POST https://api.convexity.tools/v1/oauth/token \
       -H "Content-Type: application/json" \
       -d '{
         "grant_type": "client_credentials",
@@ -41,7 +41,7 @@ integrate any endpoint in the reference.
     List the plans available to your project:
 
     ```bash
-    curl https://api.withconvexity.com/v1/subscriptions/plans \
+    curl https://api.convexity.tools/v1/subscriptions/plans \
       -H "Authorization: Bearer <access_token>"
     ```
 
@@ -56,7 +56,7 @@ integrate any endpoint in the reference.
     **deposit account**:
 
     ```bash
-    curl -X POST https://api.withconvexity.com/v1/payments/subscribe \
+    curl -X POST https://api.convexity.tools/v1/payments/subscribe \
       -H "Authorization: Bearer <access_token>" \
       -H "Content-Type: application/json" \
       -d '{
