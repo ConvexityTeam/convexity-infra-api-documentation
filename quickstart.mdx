@@ -1,23 +1,28 @@
 ---
 title: "Quickstart"
-description: "Mint a token, make your first call, and fund your project — in about five minutes."
+description: "Mint a token, make your first call, and fund your project, in about five minutes."
 icon: rocket
 ---
 
-This walkthrough takes you from an API key to a funded, subscribed project. Every
-Infra service follows the same conventions, so once these three calls work you can
+This walkthrough takes you from zero access to a funded, subscribed project. Every
+Infra service follows the same conventions, so once these calls work you can
 integrate any endpoint in the reference.
 
 ## Prerequisites
 
-- A project **API key** (`sk_live_...` or a test key). Keys are issued by the
-  Convexity team — email [infra@withconvexity.com](mailto:infra@withconvexity.com)
-  to register.
-- Any HTTP client. The examples use `curl`.
+Any HTTP client. The examples use `curl`.
 
 ## Get started
 
 <Steps>
+  <Step title="Register for an API key">
+    Convexity Infra has no self-service signup: API keys are issued by the
+    Convexity team. Email [infra@withconvexity.com](mailto:infra@withconvexity.com)
+    with your business details to register. You'll receive a **test** key to
+    integrate against and a **live** key (`sk_live_...`) for production traffic.
+    See [Authentication](/getting-started/authentication) for details.
+  </Step>
+
   <Step title="Exchange your API key for a token">
     Every endpoint (except this one) requires an OAuth 2.0 bearer token. Mint one
     with the `client_credentials` grant:
@@ -45,8 +50,8 @@ integrate any endpoint in the reference.
       -H "Authorization: Bearer <access_token>"
     ```
 
-    Every response uses the same envelope — `{ "status": true, "message": "...",
-    "data": ... }` — and every error shares one shape. See
+    Every response uses the same envelope, `{ "status": true, "message": "...",
+    "data": ... }`, and every error shares one shape. See
     [Conventions](/getting-started/conventions) and
     [Errors](/getting-started/errors).
   </Step>
@@ -66,7 +71,7 @@ integrate any endpoint in the reference.
       }'
     ```
 
-    The response contains one account per active settlement rail — a bank account
+    The response contains one account per active settlement rail: a bank account
     for naira transfers and/or an on-chain wallet for stablecoins (USDC, cNGN).
     Pay the exact `amountExpected` before `expiryAt`; the payment settles
     automatically and your subscription activates. The full flow, including
@@ -75,7 +80,7 @@ integrate any endpoint in the reference.
   </Step>
 
   <Step title="Build with the core services">
-    You're authorized and billed — now integrate the core APIs:
+    You're authorized and billed; now integrate the core APIs:
     [Wallet](/api-reference/wallet/generate-wallets) for HD wallets and transfers,
     [Tokenization](/api-reference/tokenization/create-token) for issuing tokenized
     assets, and [Blockchain Events](/api-reference/indexer/list-event-catalog) for
@@ -84,6 +89,6 @@ integrate any endpoint in the reference.
 </Steps>
 
 <Tip>
-  Stuck? Email [infra@withconvexity.com](mailto:infra@withconvexity.com) — include
+  Stuck? Email [infra@withconvexity.com](mailto:infra@withconvexity.com) and include
   the `message` from the error envelope and the request path.
 </Tip>

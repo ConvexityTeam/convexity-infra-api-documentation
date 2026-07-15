@@ -3,7 +3,7 @@
   "info": {
     "title": "Convexity Infra API",
     "version": "1.0.0",
-    "description": "REST API reference for Convexity Infra — the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token minted by Auth-Edge.",
+    "description": "REST API reference for Convexity Infra: the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token minted by Auth-Edge.",
     "contact": {
       "name": "Convexity Infra",
       "url": "https://withconvexity.com",
@@ -44,7 +44,7 @@
     },
     {
       "name": "Wallet",
-      "description": "HD wallet lifecycle, balances, transfers, transaction signing, and supported-chain discovery. Wallets are scoped to the business in your token — accessing another business's wallet returns `403`.\n\n**Capabilities** — each operation is gated on a capability granted by your plan; a missing one returns `403 — Missing required capability: <capability>`.\n\n| Capability | Grants |\n|---|---|\n| `wallet.hd.generate` | Generate wallets. |\n| `wallet.hd.read` | List and read wallets, counts, and HD status. |\n| `wallet.hd.sign` | Sign transactions. |\n| `wallet.hd.deactivate` | Deactivate a wallet. |\n| `wallet.transfer.create` | Initiate transfers. |\n| `wallet.transfer.read` | Read transaction history and records. |\n| `wallet.balance.read` | Read the USD balance. |"
+      "description": "HD wallet lifecycle, balances, transfers, transaction signing, and supported-chain discovery. Wallets are scoped to the business in your token: accessing another business's wallet returns `403`.\n\n**Capabilities**: each operation is gated on a capability granted by your plan; a missing one returns `403: Missing required capability: <capability>`.\n\n| Capability | Grants |\n|---|---|\n| `wallet.hd.generate` | Generate wallets. |\n| `wallet.hd.read` | List and read wallets, counts, and HD status. |\n| `wallet.hd.sign` | Sign transactions. |\n| `wallet.hd.deactivate` | Deactivate a wallet. |\n| `wallet.transfer.create` | Initiate transfers. |\n| `wallet.transfer.read` | Read transaction history and records. |\n| `wallet.balance.read` | Read the USD balance. |"
     },
     {
       "name": "Indexer",
@@ -94,9 +94,7 @@
               },
               "example": {
                 "grant_type": "client_credentials",
-                "client_id": "{{clientId}}",
                 "client_secret": "{{clientSecret}}",
-                "audience": "{{audience}}",
                 "scope": ""
               }
             }
@@ -113,7 +111,7 @@
                 "example": {
                   "access_token": "",
                   "token_type": "Bearer",
-                  "expires_in": 3600,
+                  "expires_in": 600,
                   "scope": "payments:read"
                 }
               }
@@ -217,7 +215,7 @@
         ],
         "summary": "Regenerate API keys",
         "operationId": "regenerateApiKeys",
-        "description": "Generates a fresh API key pair for the calling project and immediately invalidates the old one. For security the new key is **not** returned in the response — it is emailed to the business's registered address. Requires a token carrying project + business context.",
+        "description": "Generates a fresh API key pair for the calling project and immediately invalidates the old one. For security the new key is **not** returned in the response; it is emailed to the business's registered address. Requires a token carrying project + business context.",
         "responses": {
           "201": {
             "description": "Created",
@@ -293,7 +291,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Project context required — call this endpoint with a project API key."
+                  "message": "Project context required: call this endpoint with a project API key."
                 }
               }
             }
@@ -432,7 +430,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Project context required — call this endpoint with a project API key."
+                  "message": "Project context required: call this endpoint with a project API key."
                 }
               }
             }
@@ -655,7 +653,7 @@
         ],
         "summary": "Create subscription",
         "operationId": "createSubscription",
-        "description": "Creates a subscription that streams decoded events for a contract to your webhook. Requires the network's subscribe capability (e.g. `indexer.subscribe.evm`). The response includes `signingSecret` **only on creation** — store it securely.",
+        "description": "Creates a subscription that streams decoded events for a contract to your webhook. Requires the network's subscribe capability (e.g. `indexer.subscribe.evm`). The response includes `signingSecret` **only on creation**; store it securely.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1727,7 +1725,7 @@
         ],
         "summary": "Generate wallets",
         "operationId": "generateWallets",
-        "description": "Derives one or more new addresses on the business HD tree. Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).",
+        "description": "Derives one or more new addresses on the business HD tree. Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2613,7 +2611,7 @@
         ],
         "summary": "Sign transaction",
         "operationId": "signTransaction",
-        "description": "Signs (and, where applicable, sponsors and submits) a transaction from a derived wallet identified by `addressIndex`. **Asynchronous by default**, like transfers: sponsored signs are validated, recorded, and answered `202` with the `PENDING` transaction while the relay executes on-chain — poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open and answers `200` with the relay result (`txHash`, `gasUsed`, `feeWei`). Local-only signing (a non-EVM chain with `addressIndex` — nothing is broadcast) always answers `200` with the signed transaction. Requires the `wallet.hd.sign` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).",
+        "description": "Signs (and, where applicable, sponsors and submits) a transaction from a derived wallet identified by `addressIndex`. **Asynchronous by default**, like transfers: sponsored signs are validated, recorded, and answered `202` with the `PENDING` transaction while the relay executes on-chain. Poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open and answers `200` with the relay result (`txHash`, `gasUsed`, `feeWei`). Local-only signing (a non-EVM chain with `addressIndex`; nothing is broadcast) always answers `200` with the signed transaction. Requires the `wallet.hd.sign` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2688,13 +2686,13 @@
                     "type": "string",
                     "format": "uri",
                     "maxLength": 2048,
-                    "description": "Optional. POST the final transaction here once execution settles (`wallet.sign.completed` / `wallet.sign.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried — see [Outcome webhook](/api-reference/wallet/overview#outcome-webhook)."
+                    "description": "Optional. POST the final transaction here once execution settles (`wallet.sign.completed` / `wallet.sign.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried. See [Outcome webhook](/api-reference/wallet/overview#outcome-webhook)."
                   },
                   "webhookSecret": {
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 256,
-                    "description": "Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature — verify deliveries with the value you sent. Held in memory only; never persisted or logged."
+                    "description": "Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature: verify deliveries with the value you sent. Held in memory only; never persisted or logged."
                   }
                 }
               },
@@ -2751,7 +2749,7 @@
             }
           },
           "202": {
-            "description": "Accepted (default for sponsored signs) — the sign is recorded and relaying. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.",
+            "description": "Accepted (default for sponsored signs): the sign is recorded and relaying. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.",
             "content": {
               "application/json": {
                 "example": {
@@ -3058,7 +3056,7 @@
         ],
         "summary": "Initiate transfer",
         "operationId": "initiateTransfer",
-        "description": "Submits a token (or native) transfer from a derived wallet. **Asynchronous by default**: the request is validated, recorded, and answered `202` with the `PENDING` transaction while the on-chain execution continues — poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open (typically 3–30s) and answers `201` (completed) or `422` (failed). On EVM testnets gas can be sponsored; on mainnet gas is debited from the business USD balance. Requires the `wallet.transfer.create` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).",
+        "description": "Submits a token (or native) transfer from a derived wallet. **Asynchronous by default**: the request is validated, recorded, and answered `202` with the `PENDING` transaction while the on-chain execution continues. Poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open (typically 3–30s) and answers `201` (completed) or `422` (failed). On EVM testnets gas can be sponsored; on mainnet gas is debited from the business USD balance. Requires the `wallet.transfer.create` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -3085,15 +3083,8 @@
                 ],
                 "properties": {
                   "fromAddress": {
-                    "oneOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "integer"
-                      }
-                    ],
-                    "description": "Sending wallet — either a complete wallet address (e.g. `0x71C7…976F`) or its HD `addressIndex` (e.g. `12`)."
+                    "type": ["string", "integer"],
+                    "description": "Sending wallet: either a complete wallet address (e.g. `0x71C7…976F`) or its HD `addressIndex` (e.g. `12`)."
                   },
                   "toAddress": {
                     "type": "string",
@@ -3101,7 +3092,7 @@
                   },
                   "amount": {
                     "type": "string",
-                    "description": "Amount in the token's smallest unit (e.g. `\"1000000\"`)."
+                    "description": "Amount in the token's major unit, as a decimal string (e.g. `\"150.00\"` for 150 USDC)."
                   },
                   "chainType": {
                     "type": "string",
@@ -3130,13 +3121,13 @@
                     "type": "string",
                     "format": "uri",
                     "maxLength": 2048,
-                    "description": "Optional. POST the final transaction here once execution settles (`wallet.transfer.completed` / `wallet.transfer.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried — see [Outcome webhook](/api-reference/wallet/overview#outcome-webhook)."
+                    "description": "Optional. POST the final transaction here once execution settles (`wallet.transfer.completed` / `wallet.transfer.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried. See [Outcome webhook](/api-reference/wallet/overview#outcome-webhook)."
                   },
                   "webhookSecret": {
                     "type": "string",
                     "minLength": 16,
                     "maxLength": 256,
-                    "description": "Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature — verify deliveries with the value you sent. Held in memory only; never persisted or logged."
+                    "description": "Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature: verify deliveries with the value you sent. Held in memory only; never persisted or logged."
                   }
                 }
               },
@@ -3201,7 +3192,7 @@
                     "chainType": "EVM",
                     "network": "MAINNET",
                     "chainId": 8453,
-                    "signerType": "HD_WALLET",
+                    "signerType": "BUSINESS_HD",
                     "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
                     "addressIndex": 12,
                     "toAddress": "0x2222222222222222222222222222222222222222",
@@ -3224,7 +3215,7 @@
             }
           },
           "202": {
-            "description": "Accepted (default) — the transfer is recorded and executing. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.",
+            "description": "Accepted (default): the transfer is recorded and executing. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.",
             "content": {
               "application/json": {
                 "example": {
@@ -3367,7 +3358,7 @@
                     "chainType": "EVM",
                     "network": "MAINNET",
                     "chainId": 8453,
-                    "signerType": "HD_WALLET",
+                    "signerType": "BUSINESS_HD",
                     "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
                     "addressIndex": 12,
                     "toAddress": "0x2222222222222222222222222222222222222222",
@@ -3489,7 +3480,7 @@
                         "chainType": "EVM",
                         "network": "MAINNET",
                         "chainId": 8453,
-                        "signerType": "HD_WALLET",
+                        "signerType": "BUSINESS_HD",
                         "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
                         "addressIndex": 12,
                         "toAddress": "0x2222222222222222222222222222222222222222",
@@ -3599,7 +3590,7 @@
         ],
         "summary": "Get transaction by id",
         "operationId": "getTransaction",
-        "description": "Fetches a single transaction record. This is the **authoritative** view of a transfer's outcome — poll it after an async `202` (e.g. every 2–3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.transfer.read`.",
+        "description": "Fetches a single transaction record. This is the **authoritative** view of a transfer's outcome: poll it after an async `202` (e.g. every 2-3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.transfer.read`.",
         "parameters": [
           {
             "name": "id",
@@ -3628,7 +3619,7 @@
                     "chainType": "EVM",
                     "network": "MAINNET",
                     "chainId": 8453,
-                    "signerType": "HD_WALLET",
+                    "signerType": "BUSINESS_HD",
                     "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
                     "addressIndex": 12,
                     "toAddress": "0x2222222222222222222222222222222222222222",
@@ -3926,7 +3917,7 @@
                         "providerId": "prov_kora",
                         "reference": "KPY-REF-0099",
                         "amountUsd": "9.87",
-                        "description": "Pro plan — monthly",
+                        "description": "Pro plan, monthly",
                         "createdBy": "system",
                         "createdAt": "2026-06-01T09:15:00.000Z",
                         "updatedAt": "2026-06-01T09:15:03.000Z"
@@ -4015,7 +4006,7 @@
                 },
                 "examples": {
                   "200_Subscription_payments_retrieved": {
-                    "summary": "200 — Subscription payments retrieved",
+                    "summary": "200: Subscription payments retrieved",
                     "value": {
                       "status": true,
                       "message": "Subscription payments retrieved successfully",
@@ -4035,7 +4026,7 @@
                           "providerId": "prov_kora",
                           "reference": "KPY-REF-0099",
                           "amountUsd": "9.87",
-                          "description": "Pro plan — monthly",
+                          "description": "Pro plan, monthly",
                           "createdBy": "system",
                           "createdAt": "2026-06-01T09:15:00.000Z",
                           "updatedAt": "2026-06-01T09:15:03.000Z"
@@ -4044,7 +4035,7 @@
                     }
                   },
                   "200_No_payments_empty_list": {
-                    "summary": "200 — No payments (empty list)",
+                    "summary": "200: No payments (empty list)",
                     "value": {
                       "status": true,
                       "message": "Subscription payments retrieved successfully",
@@ -4079,7 +4070,7 @@
         ],
         "summary": "Create deposit account",
         "operationId": "createDepositAccount",
-        "description": "Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind` — do not assume a field exists across both rails.\n\n**FX rate lock** — every amount in the response is priced at a single NGN/USD rate, returned as `fxRate` (USD per 1 NGN). The rate is locked until `expiryAt`: the deposit settles at the quoted rate even if the market moves inside the deposit window.\n\n**Stablecoin peg** — a stablecoin quote is denominated in the token's peg currency (`pegCurrency`). USD-pegged tokens (USDC) quote the USD equivalent; **cNGN is 1:1 with the naira**, so its `amountExpected` *is* the naira amount and `amountExpectedNgn` carries the naira value to display to the payer.\n\n**Upgrades are prorated** — if the project already holds an active paid subscription to a different plan of the *same product*, the unused value of that subscription (`current plan price × fraction of the period remaining`) is credited against the new plan's price and only the difference is charged. All response amounts already reflect the credit. On settlement the old subscription is cancelled and its product access is replaced by the new plan's. Moving from a **free** plan works the same way with no credit (full price, free subscription and grant replaced). If the credit would cover the entire new price (a downgrade), the request is rejected. Renewals need no special field: send the same `planId` again and the existing subscription is renewed.",
+        "description": "Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind`; do not assume a field exists across both rails.\n\n**FX rate lock**: every amount in the response is priced at a single NGN/USD rate, returned as `fxRate` (USD per 1 NGN). The rate is locked until `expiryAt`: the deposit settles at the quoted rate even if the market moves inside the deposit window.\n\n**Stablecoin peg**: a stablecoin quote is denominated in the token's peg currency (`pegCurrency`). USD-pegged tokens (USDC) quote the USD equivalent; **cNGN is 1:1 with the naira**, so its `amountExpected` *is* the naira amount and `amountExpectedNgn` carries the naira value to display to the payer.\n\n**Upgrades are prorated**: if the project already holds an active paid subscription to a different plan of the *same product*, the unused value of that subscription (`current plan price × fraction of the period remaining`) is credited against the new plan's price and only the difference is charged. All response amounts already reflect the credit. On settlement the old subscription is cancelled and its product access is replaced by the new plan's. Moving from a **free** plan works the same way with no credit (full price, free subscription and grant replaced). If the credit would cover the entire new price (a downgrade), the request is rejected. Renewals need no special field: send the same `planId` again and the existing subscription is renewed.",
         "parameters": [
           {
             "name": "providerType",
@@ -4118,7 +4109,7 @@
                   },
                   "planId": {
                     "type": "integer",
-                    "description": "Subscription: positive plan id to subscribe to. Renewals and upgrades are resolved server-side from this — no subscription id is sent."
+                    "description": "Subscription: positive plan id to subscribe to. Renewals and upgrades are resolved server-side from this; no subscription id is sent."
                   },
                   "billingCycle": {
                     "type": "string",
@@ -4145,7 +4136,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK — one account per active provider (empty for a free plan).",
+            "description": "OK: one account per active provider (empty for a free plan).",
             "content": {
               "application/json": {
                 "schema": {
@@ -4207,12 +4198,12 @@
                               },
                               "fxRate": {
                                 "type": "number",
-                                "description": "NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`; settlement uses this rate."
+                                "description": "NGN/USD rate (USD per 1 NGN) the quote was priced at, locked until `expiryAt`; settlement uses this rate."
                               },
                               "expiryAt": {
                                 "type": "string",
                                 "format": "date-time",
-                                "description": "ISO 8601 expiry — pay before this time (~1h)."
+                                "description": "ISO 8601 expiry. Pay before this time (~1h)."
                               }
                             }
                           },
@@ -4278,12 +4269,12 @@
                               },
                               "fxRate": {
                                 "type": "number",
-                                "description": "NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`; settlement uses this rate."
+                                "description": "NGN/USD rate (USD per 1 NGN) the quote was priced at, locked until `expiryAt`; settlement uses this rate."
                               },
                               "expiryAt": {
                                 "type": "string",
                                 "format": "date-time",
-                                "description": "ISO 8601 expiry — send before this time (~30m)."
+                                "description": "ISO 8601 expiry. Send before this time (~30m)."
                               }
                             }
                           }
@@ -4297,7 +4288,7 @@
                 },
                 "examples": {
                   "fiat": {
-                    "summary": "FIAT — bank transfer",
+                    "summary": "FIAT: bank transfer",
                     "value": {
                       "status": true,
                       "message": "Virtual account created successfully",
@@ -4317,7 +4308,7 @@
                     }
                   },
                   "stablecoin": {
-                    "summary": "STABLECOIN — USD-pegged (USDC)",
+                    "summary": "STABLECOIN: USD-pegged (USDC)",
                     "value": {
                       "status": true,
                       "message": "Deposit wallet created successfully",
@@ -4340,7 +4331,7 @@
                     }
                   },
                   "stablecoinCngn": {
-                    "summary": "STABLECOIN — naira-pegged (cNGN)",
+                    "summary": "STABLECOIN: naira-pegged (cNGN)",
                     "value": {
                       "status": true,
                       "message": "Deposit wallet created successfully",
@@ -4364,7 +4355,7 @@
                     }
                   },
                   "freePlan": {
-                    "summary": "Free plan — activated, no account",
+                    "summary": "Free plan: activated, no account",
                     "value": {
                       "status": true,
                       "message": "Subscription created successfully",
@@ -4384,14 +4375,14 @@
                 },
                 "examples": {
                   "400_Invalid_request_body": {
-                    "summary": "400 — Invalid request body",
+                    "summary": "400: Invalid request body",
                     "value": {
                       "status": false,
                       "message": "planId: Required"
                     }
                   },
                   "400_Duplicate_active_subscription": {
-                    "summary": "400 — Duplicate active subscription",
+                    "summary": "400: Duplicate active subscription",
                     "value": {
                       "status": false,
                       "message": "Project already has an active subscription for plan 3"
@@ -4494,7 +4485,7 @@
         ],
         "summary": "List plans by product",
         "operationId": "listPlansByProduct",
-        "description": "Returns the active plans for a single product. Public — no authentication required.",
+        "description": "Returns the active plans for a single product. Public: no authentication required.",
         "parameters": [
           {
             "name": "productId",
@@ -4600,7 +4591,7 @@
                 },
                 "examples": {
                   "200_Subscriptions_retrieved": {
-                    "summary": "200 — Subscriptions retrieved",
+                    "summary": "200: Subscriptions retrieved",
                     "value": {
                       "status": true,
                       "message": "Subscriptions retrieved successfully",
@@ -4631,7 +4622,7 @@
                     }
                   },
                   "200_No_subscriptions": {
-                    "summary": "200 — No subscriptions",
+                    "summary": "200: No subscriptions",
                     "value": {
                       "status": true,
                       "message": "No subscriptions found",
@@ -5221,25 +5212,9 @@
                   "status": true,
                   "message": "Token transferred successfully",
                   "data": {
-                    "id": "4e28ebce-af5c-46ce-82bc-10268417c748",
-                    "type": "TRANSFER",
-                    "chainType": "EVM",
-                    "network": "TESTNET",
-                    "chainId": 84532,
-                    "signerType": "BUSINESS_HD",
-                    "fromAddress": "0x19F538a73e26F90cd8F76fb362B909B169df4E44",
-                    "addressIndex": null,
-                    "toAddress": "0xd4449db2bc50a0c2b9da5780161308e644aec13d",
-                    "amount": "1",
-                    "tokenAddress": "0x52039f4a08a859a71aed669491f60ac59e324802",
-                    "data": null,
-                    "value": null,
-                    "txHash": "0x6cab56e2c35ee6de578b5a670ba4109389c4206c99558d8b420ef405c40c42f9",
-                    "status": "COMPLETED",
-                    "gasUsed": "195907",
-                    "feeWei": "1410530400000",
-                    "createdAt": "2026-06-18T11:30:44.374Z",
-                    "updatedAt": "2026-06-18T11:30:46.365Z"
+                    "operationRef": "transfer_6cab56e2c35ee6de578b5a670ba4109389c",
+                    "transactionId": "4e28ebce-af5c-46ce-82bc-10268417c748",
+                    "txHash": "0x6cab56e2c35ee6de578b5a670ba4109389c4206c99558d8b420ef405c40c42f9"
                   }
                 }
               }

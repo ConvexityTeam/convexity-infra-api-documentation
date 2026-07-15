@@ -11,7 +11,7 @@ Auth-Edge using the `client_credentials` grant, then send the returned
 
 ## Getting an API key
 
-Convexity Infra is a backend service with no self-service signup — API keys are issued
+Convexity Infra is a backend service with no self-service signup: API keys are issued
 by the Convexity team. Email
 [infra@withconvexity.com](mailto:infra@withconvexity.com) with your business details
 to register. You'll receive a **test** key to integrate against and a **live** key
@@ -60,7 +60,7 @@ curl -X POST https://api.convexity.tools/v1/oauth/token \
 | `client_secret` | `string` | Yes | Your API key. |
 | `scope` | `string` | No | Space-separated scopes to narrow the token (RFC 6749 §3.3), up to 500 chars. Omit for a full-access token. |
 
-### Response — `200 OK`
+### Response: `200 OK`
 
 ```json
 {
@@ -83,7 +83,7 @@ curl -X POST https://api.convexity.tools/v1/oauth/token \
 
   The JWT encodes your `businessId`, `keyId`, the environment (`live` / `test`),
   the granted `scope`, and an `aud` (audience). Downstream services read these
-  claims to enforce project context and capabilities — you do not need to send them
+  claims to enforce project context and capabilities; you do not need to send them
   yourself.
 </Tip>
 
@@ -119,7 +119,7 @@ Token issuance returns standard OAuth 2.0 error bodies (RFC 6749 §5.2):
 <Warning>
   **Live keys for production**
 
-  Business endpoints reject **test** tokens with `403 — Test tokens are not allowed,
+  Business endpoints reject **test** tokens with `403: Test tokens are not allowed,
   please use your live api key.` Mint tokens from your `sk_live_...` key for
   production traffic.
 </Warning>
@@ -133,7 +133,7 @@ Authorization is layered:
   service, for example, gates each operation on a capability such as
   `indexer.subscribe.evm` or `indexer.history.read`. A token missing the required
   capability receives `403`. Capabilities are granted by the product/plan attached to
-  your project — see [Products](/api-reference/products/list-products) and
+  your project. See [Products](/api-reference/products/list-products) and
   [Subscriptions](/api-reference/subscriptions/list-plans).
 
 Rate limiting on the token endpoint is **30 requests per minute per IP**.

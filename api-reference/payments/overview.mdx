@@ -13,9 +13,9 @@ transfer in NGN) or a **stablecoin deposit wallet** (USDC or cNGN, on-chain).
 1. **Mint a deposit account** with [Create deposit account](/api-reference/payments/create-deposit-account),
    stating the purpose: a subscription (`planId` + `billingCycle`) or a wallet
    top-up (USD `amount`).
-2. **The payer sends the exact `amountExpected`** to the account before `expiryAt`
-   — a bank transfer for `FIAT`, an on-chain token transfer for `STABLECOIN`.
-3. **Settlement is automatic** — the deposit is verified, an idempotent payment
+2. **The payer sends the exact `amountExpected`** to the account before `expiryAt`:
+   a bank transfer for `FIAT`, an on-chain token transfer for `STABLECOIN`.
+3. **Settlement is automatic**: the deposit is verified, an idempotent payment
    record is written, and the purpose is applied: the subscription activates (with
    product access granted) or the wallet balance is credited.
 
@@ -30,7 +30,7 @@ The step-by-step version, including per-rail payer instructions, lives in the
 | `purpose` | `string` | `WALLET_TOPUP` or `SUBSCRIPTION`. |
 | `status` | `string` | `PENDING`, `SUCCESS`, `FAILED`, or `REFUNDED`. |
 | `amount` | `number` | Amount in major units, denominated in `currency` (e.g. `1500` + `NGN` = ₦1,500). |
-| `currency` | `string` | ISO currency code the payment was collected in — `NGN` for bank transfers and cNGN, `USD` for USD-pegged stablecoins. |
+| `currency` | `string` | ISO currency code the payment was collected in (`NGN` for bank transfers and cNGN, `USD` for USD-pegged stablecoins). |
 | `paymentRef` | `string` | Provider payment reference. |
 | `subscriptionId` | `string \| null` | Linked subscription, for `SUBSCRIPTION` payments. |
 | `projectId` | `string` | Project the payment belongs to. |
@@ -48,11 +48,11 @@ The step-by-step version, including per-rail payer instructions, lives in the
 ## The deposit account object
 
 Returned by [Create deposit account](/api-reference/payments/create-deposit-account) in the
-`data` array — one entry per active provider. Each account is bound to a single expected
+`data` array, one entry per active provider. Each account is bound to a single expected
 amount and expires.
 
 The object is a **discriminated union on `kind`**: the keys present depend on the rail, and
-you only ever receive the keys for that rail. Always branch on `kind` — do not assume a field
+you only ever receive the keys for that rail. Always branch on `kind`; do not assume a field
 exists across both.
 
 <Warning>
@@ -61,7 +61,7 @@ exists across both.
   irrelevant keys are **absent**, not `null`.
 </Warning>
 
-### `FIAT` — bank transfer
+### `FIAT`: bank transfer
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
@@ -72,10 +72,10 @@ exists across both.
 | `bankCode` | `string` | Bank code. |
 | `reference` | `string` | Reference that ties the funding to this account. |
 | `amountExpected` | `number` | Exact amount to pay, in **NGN**. |
-| `fxRate` | `number` | NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`. |
-| `expiryAt` | `string` | ISO 8601 UTC expiry — pay before this time (~1h). |
+| `fxRate` | `number` | NGN/USD rate (USD per 1 NGN) the quote was priced at, locked until `expiryAt`. |
+| `expiryAt` | `string` | ISO 8601 UTC expiry. Pay before this time (~1h). |
 
-### `STABLECOIN` — on-chain deposit
+### `STABLECOIN`: on-chain deposit
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
@@ -90,8 +90,8 @@ exists across both.
 | `reference` | `string` | Reference that ties the funding to this wallet. |
 | `amountExpected` | `number` | Exact amount to send, in **token major units**, denominated in the token's peg currency (e.g. `15` = 15 USDC). |
 | `amountExpectedNgn` | `number` | Naira value to display to the payer. Present **only** for naira-pegged tokens (cNGN), where it equals `amountExpected`. |
-| `fxRate` | `number` | NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`. |
-| `expiryAt` | `string` | ISO 8601 UTC expiry — send before this time (~30m). |
+| `fxRate` | `number` | NGN/USD rate (USD per 1 NGN) the quote was priced at, locked until `expiryAt`. |
+| `expiryAt` | `string` | ISO 8601 UTC expiry. Send before this time (~30m). |
 
 <Tip>
   For a cNGN deposit, show the payer the naira value, e.g.
@@ -103,8 +103,8 @@ exists across both.
 
 Every amount in a deposit-account response is priced at a single NGN/USD rate,
 returned as `fxRate` (USD per 1 NGN). The rate is **locked for the life of the
-account**: when the deposit lands, settlement converts at the quoted rate — not
-the live market rate — so what the payer owes and what gets credited can't
+account**: when the deposit lands, settlement converts at the quoted rate, not
+the live market rate, so what the payer owes and what gets credited can't
 drift inside the deposit window. After `expiryAt` the lock (and the account)
 expires; request a new account to get a fresh rate.
 
@@ -113,8 +113,8 @@ expires; request a new account to get a fresh rate.
 If the project already holds an **active paid subscription to a different plan
 of the same product**, a subscription request is treated as an upgrade:
 
-- The unused value of the current subscription — `current plan price × fraction
-  of the billing period remaining` — is credited against the new plan's price.
+- The unused value of the current subscription (`current plan price × fraction
+  of the billing period remaining`) is credited against the new plan's price.
 - Only the difference is charged. All amounts in the response already reflect
   the credit, priced at the locked `fxRate`.
 - When the payment settles, the new subscription starts a full fresh period,
@@ -124,7 +124,7 @@ of the same product**, a subscription request is treated as an upgrade:
   way, just with no credit: full price is charged, and the free subscription
   and its access grant are replaced on settlement.
 - If the credit would cover the entire new price (a downgrade or near-equal
-  switch), the request is rejected — no-charge plan switches are not supported.
+  switch), the request is rejected: no-charge plan switches are not supported.
 
 No special request field is needed: upgrades are detected server-side, and a
 renewal is just a new request with the same `planId`.
