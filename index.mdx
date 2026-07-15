@@ -1,18 +1,18 @@
 ---
 title: Introduction
-description: "REST API reference for Convexity Infra — the backend that powers your on-chain products. Its core services are wallets, tokenization, and blockchain events, supported by authentication, payments, products, and subscriptions."
+description: "REST API reference for Convexity Infra: the backend that powers your on-chain products. Its core services are wallets, tokenization, and blockchain events, supported by authentication, payments, products, and subscriptions."
 ---
 
 **Convexity Infra** is a suite of backend services that let your business build and
-operate blockchain-enabled products — without standing up your own chain nodes,
+operate blockchain-enabled products, without standing up your own chain nodes,
 custody, or payment rails. You integrate these APIs into your own application, and
 Convexity runs the infrastructure behind them.
 
-Its **core** services are **Wallet Infra** — provision HD wallets, sign and broadcast
-transactions, and move value; **Tokenization** — issue tokenized assets and run mint,
-burn, transfer, and yield operations; and **Blockchain Events** — stream decoded on-chain
-events to your webhooks. Around them sit the supporting services — authentication,
-payments, products, and subscriptions — that get you authorized and billed.
+Its **core** services are **Wallet Infra** (provision HD wallets, sign and broadcast
+transactions, and move value), **Tokenization** (issue tokenized assets and run mint,
+burn, transfer, and yield operations), and **Blockchain Events** (stream decoded on-chain
+events to your webhooks). Around them sit the supporting services (authentication,
+payments, products, and subscriptions) that get you authorized and billed.
 
 All services share one set of conventions: a single OAuth 2.0 bearer token, a
 consistent JSON response envelope, uniform pagination, and a common error model.
@@ -32,7 +32,7 @@ Learn those once and every endpoint behaves the same way.
     HD wallet lifecycle, balances, transfers, signing, and chain discovery.
   </Card>
   <Card title="Tokenization" icon="coins" href="/api-reference/tokenization/create-token">
-    Issue tokenized assets — mint, burn, transfer, and run yield operations.
+    Issue tokenized assets: mint, burn, transfer, and run yield operations.
   </Card>
   <Card title="Blockchain Events" icon="satellite-dish" href="/api-reference/indexer/list-event-catalog">
     Subscribe to decoded on-chain events and inspect webhook delivery logs.
@@ -61,10 +61,15 @@ Learn those once and every endpoint behaves the same way.
 
 ## Quick start
 
-The [Quickstart](/quickstart) walks these steps with runnable requests — from API
+The [Quickstart](/quickstart) walks these steps with runnable requests, from API
 key to a funded project in about five minutes.
 
 <Steps>
+  <Step title="Register for an API key">
+    There's no self-service signup: email
+    [infra@withconvexity.com](mailto:infra@withconvexity.com) with your business
+    details to receive a **test** key and a **live** (`sk_live_...`) key.
+  </Step>
   <Step title="Get an access token">
     Exchange your live API key for a bearer token via the
     [Generate Token](/api-reference/auth-edge/generate-token) endpoint.
@@ -88,11 +93,11 @@ Tokens are minted by **Auth-Edge** from a project API key and carry the project 
 business context plus a set of **scopes** and **capabilities**. Endpoints check those
 claims before serving a request:
 
-- **Live vs. test keys** — Most business endpoints reject test tokens with `403`. Use
+- **Live vs. test keys**: Most business endpoints reject test tokens with `403`. Use
   your `sk_live_...` key for production traffic.
-- **Project context** — Blockchain Events endpoints require a token bound to a project and
+- **Project context**: Blockchain Events endpoints require a token bound to a project and
   business.
-- **Capabilities** — Fine-grained permissions (for example `indexer.subscribe.evm`)
+- **Capabilities**: Fine-grained permissions (for example `indexer.subscribe.evm`)
   gate individual operations. A missing capability returns `403`.
 
 Read [Authentication](/getting-started/authentication) before integrating.

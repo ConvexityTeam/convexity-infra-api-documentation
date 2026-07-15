@@ -1,6 +1,6 @@
 ---
 title: Overview
-description: "OAuth 2.0 token issuance — exchange a project API key for a short-lived bearer token that authorizes every other Infra API call."
+description: "OAuth 2.0 token issuance: exchange a project API key for a short-lived bearer token that authorizes every other Infra API call."
 ---
 
 **Auth-Edge** mints the bearer tokens that authorize every other Infra API call. You
@@ -21,7 +21,7 @@ Returned by [Generate token](/api-reference/auth-edge/generate-token).
 
 The JWT encodes your `businessId`, `keyId`, the environment (`live` / `test`), the
 granted `scope`, and an `aud` (audience). Downstream services read these claims to
-enforce project context and capabilities — you never send them yourself.
+enforce project context and capabilities; you never send them yourself.
 
 <Note>
   Tokens are short-lived. Mint a new one when the current token expires rather than

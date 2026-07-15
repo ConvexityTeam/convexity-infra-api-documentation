@@ -5,7 +5,7 @@ description: "Event subscriptions and signed webhook deliveries for on-chain eve
 
 The **Blockchain Events** service watches contracts on supported chains, decodes the events you subscribe
 to, and delivers them to your webhook as signed payloads. Every endpoint requires a
-token with project + business context and a per-operation capability — see the
+token with project + business context and a per-operation capability. See the
 [Blockchain Events webhooks & capabilities](/guides/indexer-webhooks) guide for the capability
 matrix, supported networks, the event payload, and signature verification.
 
@@ -26,4 +26,4 @@ matrix, supported networks, the event payload, and signature verification.
 | `lastDeliveryAt` | `string \| null` | Last successful delivery, or `null`. |
 | `deliveredCount` | `integer` | Successful deliveries to date. |
 | `failedCount` | `integer` | Failed deliveries to date. |
-| `signingSecret` | `string` | HMAC signing secret — returned **only** on create and rotate. |
+| `signingSecret` | `string` | HMAC signing secret, returned **only** on create and rotate. |

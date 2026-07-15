@@ -5,12 +5,12 @@ description: "HD wallets, on-chain transactions, and the business USD balance us
 
 The **Wallet** API manages the business HD wallet tree: deriving addresses, reading
 them, signing and submitting transactions, and tracking the USD balance used to pay
-gas on mainnet transfers. Wallets are scoped to the business in your token —
+gas on mainnet transfers. Wallets are scoped to the business in your token:
 accessing another business's wallet returns `403`.
 
 <Note>
   Each operation is gated on a capability granted by your plan; a missing one returns
-  `403 — Missing required capability: <capability>`. See the capability table on each
+  `403: Missing required capability: <capability>`. See the capability table on each
   endpoint.
 </Note>
 
@@ -43,7 +43,7 @@ accessing another business's wallet returns `403`.
 | `fromAddress` | `string` | Sending address. |
 | `addressIndex` | `integer` | HD index of the sender. |
 | `toAddress` | `string` | Recipient address. |
-| `amount` | `string` | Amount in the token's smallest unit. |
+| `amount` | `string` | Amount in the token's major unit, as a decimal string (e.g. `"150.00"` for 150 USDC). |
 | `tokenAddress` | `string \| null` | ERC-20 contract, or `null` for a native transfer. |
 | `data` | `string \| null` | Calldata (hex), if any. |
 | `value` | `string \| null` | Native value, if any. |
@@ -69,38 +69,38 @@ PENDING ─▶ PROCESSING ─▶ COMPLETED
    └────────────────────▶ FAILED      (rejected before broadcast)
 ```
 
-You get the outcome three ways — use them together:
+You get the outcome three ways; use them together:
 
 1. **Poll** [Get transaction by id](/api-reference/wallet/get-transaction-by-id)
    with the `data.id` from the `202` (e.g. every 2–3 seconds) until `status` is
    `COMPLETED` or `FAILED`. This endpoint is always **authoritative**.
-2. **Outcome webhook** — pass `webhookUrl` in the initiate body and the final
+2. **Outcome webhook**: pass `webhookUrl` in the initiate body and the final
    transaction is POSTed to you (see below).
 3. **Reconcile** anything unresolved on your side with
    [Get transaction history](/api-reference/wallet/get-transaction-history)
    filtered by `status=PENDING` or `status=PROCESSING`.
 
 Prefer holding the request open instead? Pass `waitForCompletion: true` to get the
-legacy synchronous behavior — for transfers, `201` (completed) or `422` (failed)
+legacy synchronous behavior: for transfers, `201` (completed) or `422` (failed)
 with the settled result; for signs, `200` with the relay result (`txHash`,
 `gasUsed`, `feeWei`). Expect 3–30s latency depending on the chain.
 
 <Note>
-  Signing on a non-EVM chain with an `addressIndex` is local-only — nothing is
+  Signing on a non-EVM chain with an `addressIndex` is local-only: nothing is
   broadcast, so there is no transaction to poll. Those requests always answer
   `200` with the signed transaction, regardless of `waitForCompletion`.
 </Note>
 
 <Note>
   Lost the transaction id? Re-send the initiate request with the **same
-  `Idempotency-Key`** — the original `202` response, including the same `data.id`,
+  `Idempotency-Key`**: the original `202` response, including the same `data.id`,
   is replayed without creating a second transfer.
 </Note>
 
 ## Outcome webhook
 
 When you pass `webhookUrl`, the service POSTs the final transaction there once
-execution settles — in both async and sync modes:
+execution settles, in both async and sync modes:
 
 ```json
 {
@@ -114,20 +114,20 @@ execution settles — in both async and sync modes:
 and `wallet.sign.completed` or `wallet.sign.failed` for sponsored signs; `data` is
 the full transaction object, including `explorerTxUrl` and (on failure) `error`.
 
-- **Signature** — each delivery carries `x-wallet-timestamp` and
+- **Signature**: each delivery carries `x-wallet-timestamp` and
   `x-wallet-signature`, where the signature is
   `HMAC-SHA256("<timestamp>.<rawBody>")` in hex. Pass your own `webhookSecret`
   (16–256 chars) alongside `webhookUrl` in the initiate request and verify with
-  the value you sent — no out-of-band secret exchange needed. The secret is held
+  the value you sent; no out-of-band secret exchange needed. The secret is held
   in memory only, never persisted or logged. Reject timestamps older than 5
   minutes to block replays.
-- **Retries** — 4 attempts (1s / 5s / 15s backoff, 10s timeout each). Respond
+- **Retries**: 4 attempts (1s / 5s / 15s backoff, 10s timeout each). Respond
   `2xx` quickly, before running your own processing.
-- **Duplicates are possible** — key your handling on `data.id`.
-- **Best-effort** — treat the webhook as a notification and confirm via
+- **Duplicates are possible**: key your handling on `data.id`.
+- **Best-effort**: treat the webhook as a notification and confirm via
   [Get transaction by id](/api-reference/wallet/get-transaction-by-id). If no
   webhook arrives within ~30 seconds, fall back to polling.
-- **URL rules** — `https` only in production; localhost, private, and
+- **URL rules**: `https` only in production; localhost, private, and
   link-local addresses are rejected with `400 INVALID_WEBHOOK_URL`.
 
 ## The balance object

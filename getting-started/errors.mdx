@@ -55,7 +55,7 @@ Validation failures add an `errors` array of field-level messages:
 | `404 Not Found` | No such resource | Unknown id, or a resource not owned by your project. |
 | `422 Unprocessable Entity` | Semantic failure | Validation passed but the operation failed (e.g. transfer reverted). |
 | `429 Too Many Requests` | Rate limited | Throttle exceeded; honour `retryAfter`. |
-| `503 Service Unavailable` | Upstream issue | Dependency (e.g. gas pricing) temporarily unavailable — retry. |
+| `503 Service Unavailable` | Upstream issue | Dependency (e.g. gas pricing) temporarily unavailable; retry. |
 
 ## Common error messages
 

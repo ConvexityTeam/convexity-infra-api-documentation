@@ -14,13 +14,13 @@ payload your webhook receives, and how to verify its signature.
   **Project context required**
 
   Every Blockchain Events endpoint requires a token bound to a project and business. A token
-  without that context returns `401 — Token is missing project or business context`.
+  without that context returns `401: Token is missing project or business context`.
 </Info>
 
 ## Capabilities
 
 Each operation is gated on a capability granted by your plan. A missing capability
-returns `403 — Missing required capability: <capability>`.
+returns `403: Missing required capability: <capability>`.
 
 | Capability | Grants |
 |------------|--------|
@@ -42,9 +42,13 @@ returns `403 — Missing required capability: <capability>`.
 
 When a subscribed event is decoded, the service sends an HTTP `POST` to your
 subscription's `webhookUrl` with a JSON body and an `X-Indexer-Signature` header.
-Acknowledge with any `2xx` response — a non-2xx response or a timeout is recorded as a
-**failed** delivery and may be retried. You can inspect every attempt and replay
-failures via the delivery logs.
+Acknowledge with any `2xx` response; a non-2xx response or a timeout is recorded as a
+**failed** delivery and may be retried automatically. No fixed attempt count or
+backoff schedule is published for these retries, so don't rely on a specific number
+of attempts: inspect every delivery attempt and manually replay any failures via the
+delivery logs (gated on `indexer.history.read` and `indexer.webhook.replay`). See
+[Webhook signatures](/getting-started/conventions#webhook-signatures) for how this
+compares to Wallet's documented retry schedule.
 
 ```json
 {
@@ -80,7 +84,7 @@ failures via the delivery logs.
 ## Verifying webhook signatures
 
 Each delivered webhook carries an `X-Indexer-Signature` header computed with the
-subscription's signing secret. The secret is returned **only once** — when you
+subscription's signing secret. The secret is returned **only once**, when you
 [create a subscription](/api-reference/indexer/create-subscription) or
 [rotate the secret](/api-reference/indexer/rotate-signing-secret). Store it securely.
 
@@ -110,6 +114,6 @@ function verifyIndexerSignature(rawBody, signatureHeader, signingSecret) {
 ```
 
 <Note>
-  Signatures are **HMAC-SHA256** over the raw request body, hex-encoded — exactly what
+  Signatures are **HMAC-SHA256** over the raw request body, hex-encoded: exactly what
   the snippet above computes.
 </Note>
