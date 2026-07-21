@@ -28,7 +28,7 @@ Any HTTP client. The examples use `curl`.
     with the `client_credentials` grant:
 
     ```bash
-    curl -X POST https://api.convexity.tools/v1/oauth/token \
+    curl -X POST https://dev.api.withconvexity.com/v1/oauth/token \
       -H "Content-Type: application/json" \
       -d '{
         "grant_type": "client_credentials",
@@ -46,7 +46,7 @@ Any HTTP client. The examples use `curl`.
     List the plans available to your project:
 
     ```bash
-    curl https://api.convexity.tools/v1/subscriptions/plans \
+    curl https://dev.api.withconvexity.com/v1/subscriptions/plans \
       -H "Authorization: Bearer <access_token>"
     ```
 
@@ -61,7 +61,7 @@ Any HTTP client. The examples use `curl`.
     **deposit account**:
 
     ```bash
-    curl -X POST https://api.convexity.tools/v1/payments/subscribe \
+    curl -X POST https://dev.api.withconvexity.com/v1/payments/subscribe \
       -H "Authorization: Bearer <access_token>" \
       -H "Content-Type: application/json" \
       -d '{
