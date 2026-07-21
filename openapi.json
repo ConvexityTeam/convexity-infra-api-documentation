@@ -12,8 +12,8 @@
   },
   "servers": [
     {
-      "url": "https://api.convexity.tools",
-      "description": "Production"
+      "url": "https://dev.api.withconvexity.com",
+      "description": "Development"
     }
   ],
   "security": [

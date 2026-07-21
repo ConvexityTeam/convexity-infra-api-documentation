@@ -44,7 +44,7 @@ to register. You'll receive a **test** key to integrate against and a **live** k
 No `Authorization` header is required. Send your API key as `client_secret` in the JSON body:
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/oauth/token \
+curl -X POST https://dev.api.withconvexity.com/v1/oauth/token \
   -H "Content-Type: application/json" \
   -d '{
     "grant_type": "client_credentials",
@@ -92,7 +92,7 @@ curl -X POST https://api.convexity.tools/v1/oauth/token \
 Send the access token in the `Authorization` header on every request:
 
 ```bash
-curl https://api.convexity.tools/v1/products \
+curl https://dev.api.withconvexity.com/v1/products \
   -H "Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6..." \
   -H "Accept: application/json"
 ```
