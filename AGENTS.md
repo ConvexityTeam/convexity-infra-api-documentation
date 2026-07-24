@@ -14,25 +14,25 @@
 
 ## Terminology
 
-- **deposit account** — the one-time funding target minted by `POST /v1/payments/subscribe`.
+- **deposit account**: the one-time funding target minted by `POST /v1/payments/subscribe`.
   Do not call it a "virtual account" in prose (the API's success `message` string still says
   "Virtual account created successfully"; that's the only place the old term appears).
-- **settlement rail** — FIAT (bank transfer) vs STABLECOIN (on-chain). Use "rail", not "channel"
+- **settlement rail**: FIAT (bank transfer) vs STABLECOIN (on-chain). Use "rail", not "channel"
   or "method".
-- **wallet top-up** — funding the project's USD balance (`purpose: WALLET_TOPUP`). Hyphenated.
-- **peg currency** (`pegCurrency`) — the fiat currency a stablecoin tracks: USD for USDC,
+- **wallet top-up**: funding the project's USD balance (`purpose: WALLET_TOPUP`). Hyphenated.
+- **peg currency** (`pegCurrency`): the fiat currency a stablecoin tracks: USD for USDC,
   NGN for cNGN. cNGN is always described as "1:1 with the naira".
-- **FX rate lock** — the `fxRate` (USD per 1 NGN) frozen from quote until `expiryAt`.
-- **upgrade** — a paid→paid plan change within the same product; always described as
+- **FX rate lock**: the `fxRate` (USD per 1 NGN) frozen from quote until `expiryAt`.
+- **upgrade**: a paid→paid plan change within the same product; always described as
   **prorated**. The old subscription is "superseded"/"cancelled", never "deleted".
 - **business** owns **projects**; tokens carry both. Endpoints are project-scoped unless noted.
 - Service names: **Auth-Edge**, **Wallet**, **Tokenization**, **Blockchain Events** (not
-  "indexer" in prose — the URL path is `/v1/indexer`), **Payments**, **Products**,
+  "indexer" in prose; the URL path is `/v1/indexer`), **Payments**, **Products**,
   **Subscriptions**.
 
 ## Source of truth
 
-- Endpoint pages render from `openapi.json`, which is **generated** — edit
+- Endpoint pages render from `openapi.json`, which is **generated**: edit
   `scripts/build-openapi.cjs` and run `node scripts/build-openapi.cjs`. Never hand-edit
   `openapi.json`.
 
@@ -41,8 +41,9 @@
 {/* Add any project-specific style rules below */}
 
 - Use active voice and second person ("you")
-- Keep sentences concise — one idea per sentence
+- Keep sentences concise: one idea per sentence
 - Use sentence case for headings
+- Do not use em-dashes; use commas, colons, semicolons, or parentheses instead
 - Bold for UI elements: Click **Settings**
 - Code formatting for file names, commands, paths, and code references
 
