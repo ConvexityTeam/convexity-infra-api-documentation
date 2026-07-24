@@ -23,12 +23,12 @@ Commit the updated `openapi.json` alongside any collection changes.
 
 ## Deployment
 
-### Option A — Mintlify hosted (GitHub App)
+### Option A: Mintlify hosted (GitHub App)
 
 1. Install the Mintlify GitHub App from your [Mintlify dashboard](https://dashboard.mintlify.com) and connect this repository.
-2. Every push to `main` triggers an automatic deployment — no build step required.
+2. Every push to `main` triggers an automatic deployment; no build step required.
 
-### Option B — Self-hosted on a VPS (Docker)
+### Option B: Self-hosted on a VPS (Docker)
 
 The repo includes a `Dockerfile` that builds a fully self-contained static site using `mint export`.
 

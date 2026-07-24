@@ -30,6 +30,7 @@
     "tabs": [
       {
         "tab": "Documentation",
+        "icon": "book-open",
         "groups": [
           {
             "group": "Overview",
@@ -56,6 +57,7 @@
       },
       {
         "tab": "SDK",
+        "icon": "cube",
         "groups": [
           {
             "group": "SDKs",
@@ -65,6 +67,7 @@
       },
       {
         "tab": "API Reference",
+        "icon": "code",
         "groups": [
           {
             "group": "Auth-Edge",
