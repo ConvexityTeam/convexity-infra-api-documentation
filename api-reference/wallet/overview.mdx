@@ -14,6 +14,21 @@ accessing another business's wallet returns `403`.
   endpoint.
 </Note>
 
+## Key custody
+
+Every wallet key is created and used inside a hardware security module (HSM). You never
+handle private keys: the API returns addresses, and you sign through
+[Sign transaction](/api-reference/wallet/sign-transaction) or
+[Initiate transfer](/api-reference/wallet/initiate-transfer).
+
+- **Wallets (EVM and Solana)**: each key is generated inside the HSM and stored only in
+  encrypted form, which only the HSM can decrypt. For each signature, the key is decrypted
+  inside the HSM, used once, and discarded. Because the HSM stores nothing per wallet, there
+  is no limit on how many wallets a business can generate.
+- **Paymasters**: the platform wallets that pay gas on sponsored transactions are
+  permanent keys held inside the HSM.
+- Private keys, encrypted or not, never appear in any API response.
+
 ## The wallet object
 
 | Attribute | Type | Description |

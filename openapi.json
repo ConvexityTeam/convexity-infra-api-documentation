@@ -1725,7 +1725,7 @@
         ],
         "summary": "Generate wallets",
         "operationId": "generateWallets",
-        "description": "Derives one or more new addresses on the business HD tree. Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).",
+        "description": "Derives one or more new addresses on the business HD tree. Each key is generated inside the HSM and never leaves it unencrypted; the response contains addresses only (see [Key custody](/api-reference/wallet/overview#key-custody)). Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).",
         "parameters": [
           {
             "name": "Idempotency-Key",

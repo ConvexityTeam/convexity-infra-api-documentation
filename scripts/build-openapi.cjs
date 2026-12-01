@@ -318,7 +318,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'generateWallets',
     summary: 'Generate wallets',
-    description: 'Derives one or more new addresses on the business HD tree. Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
+    description: 'Derives one or more new addresses on the business HD tree. Each key is generated inside the HSM and never leaves it unencrypted; the response contains addresses only (see [Key custody](/api-reference/wallet/overview#key-custody)). Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {

@@ -4,6 +4,22 @@ description: "Notable changes and additions to the Convexity Infra API."
 icon: clock-rotate-left
 ---
 
+<Update label="December 1, 2026" description="Wallet">
+  ## HSM key custody for EVM and Solana wallets
+
+  Wallet keys on every chain are now generated and used inside the HSM, and stored only
+  in encrypted form that only the HSM can decrypt. Solana wallets and paymasters, which
+  previously used a cloud key management service, now use the same HSM as EVM.
+
+  - **No limit on wallet count**: the HSM no longer stores a key per wallet, so
+    [Generate wallets](/api-reference/wallet/generate-wallets) is not capped by HSM
+    capacity.
+  - **No API changes**: request and response shapes, addresses, and signing behavior are
+    unchanged. No action is needed.
+
+  See [Key custody](/api-reference/wallet/overview#key-custody).
+</Update>
+
 <Update label="July 12, 2026" description="Wallet">
   ## Asynchronous signing and sign-outcome webhooks
 
