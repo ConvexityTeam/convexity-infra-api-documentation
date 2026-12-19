@@ -44,7 +44,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"grant_type\": \"client_credentials\",\n  \"client_id\": \"{{clientId}}\",\n  \"client_secret\": \"{{clientSecret}}\",\n  \"audience\": \"{{audience}}\",\n  \"scope\": \"\"\n}"
+              "raw": "{\n  \"grant_type\": \"client_credentials\",\n  \"client_secret\": \"{{clientSecret}}\",\n  \"scope\": \"\"\n}"
             },
             "url": {
               "raw": "{{gatewayUrl}}/v1/oauth/token",
@@ -72,7 +72,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"grant_type\": \"client_credentials\",\n  \"client_id\": \"{{clientId}}\",\n  \"client_secret\": \"{{clientSecret}}\",\n  \"audience\": \"{{audience}}\"\n}"
+                  "raw": "{\n  \"grant_type\": \"client_credentials\",\n  \"client_secret\": \"{{clientSecret}}\"\n}"
                 },
                 "url": {
                   "raw": "{{gatewayUrl}}/v1/oauth/token",
@@ -96,7 +96,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"access_token\": \"\",\n  \"token_type\": \"Bearer\",\n  \"expires_in\": 3600,\n  \"scope\": \"payments:read\"\n}"
+              "body": "{\n  \"access_token\": \"\",\n  \"token_type\": \"Bearer\",\n  \"expires_in\": 600,\n  \"scope\": \"payments:read\"\n}"
             },
             {
               "name": "400 — invalid_request",
@@ -190,7 +190,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"grant_type\": \"client_credentials\",\n  \"client_id\": \"{{clientId}}\",\n  \"client_secret\": \"{{clientSecret}}\",\n  \"audience\": \"payments\"\n}"
+                  "raw": "{\n  \"grant_type\": \"client_credentials\",\n  \"client_secret\": \"{{clientSecret}}\",\n  \"audience\": \"payments\"\n}"
                 },
                 "url": {
                   "raw": "{{gatewayUrl}}/v1/oauth/token",
@@ -355,7 +355,7 @@
                 "regenerate"
               ]
             },
-            "description": "Generate a fresh API key pair for **your** project. The new credentials are **emailed** to the business's registered address — they are never returned in the response body. The previous keys are rotated out."
+            "description": "Generate a fresh API key for **your** project. The new credentials are **emailed** to the business's registered address — they are never returned in the response body. The previous keys are rotated out."
           },
           "response": [
             {
@@ -386,7 +386,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"status\": true,\n  \"message\": \"A new API key pair has been generated and sent to your registered business email.\"\n}"
+              "body": "{\n  \"status\": true,\n  \"message\": \"A new API key has been sent to your registered business email. Your previous key no longer works.\"\n}"
             },
             {
               "name": "401 — Missing / invalid token",
@@ -4960,59 +4960,6 @@
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
                 },
                 {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "POST",
-                    "header": [
-                      {
-                        "key": "Content-Type",
-                        "value": "application/json"
-                      },
-                      {
-                        "key": "Idempotency-Key",
-                        "value": "{{$guid}}"
-                      },
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "body": {
-                      "mode": "raw",
-                      "raw": "{\n  \"chainType\": \"EVM\",\n  \"purpose\": \"deposit\"\n}",
-                      "options": {
-                        "raw": {
-                          "language": "json"
-                        }
-                      }
-                    },
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/hd/generate",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "hd",
-                        "generate"
-                      ]
-                    },
-                    "description": "Derive one or more HD wallet addresses. Requires an Idempotency-Key header."
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
-                },
-                {
                   "name": "403 Forbidden – capability not granted",
                   "originalRequest": {
                     "method": "POST",
@@ -5325,60 +5272,6 @@
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
                 },
                 {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/hd?chainType=EVM&isActive=true&limit=50&offset=0",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "hd"
-                      ],
-                      "query": [
-                        {
-                          "key": "chainType",
-                          "value": "EVM",
-                          "description": "Optional: EVM | SOLANA | XBN | TRON"
-                        },
-                        {
-                          "key": "isActive",
-                          "value": "true",
-                          "description": "Optional (default true)"
-                        },
-                        {
-                          "key": "limit",
-                          "value": "50"
-                        },
-                        {
-                          "key": "offset",
-                          "value": "0"
-                        }
-                      ]
-                    }
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
-                },
-                {
                   "name": "403 Forbidden – capability not granted",
                   "originalRequest": {
                     "method": "GET",
@@ -5658,48 +5551,6 @@
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
                 },
                 {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/hd/count?chainType=EVM",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "hd",
-                        "count"
-                      ],
-                      "query": [
-                        {
-                          "key": "chainType",
-                          "value": "EVM",
-                          "description": "Optional"
-                        }
-                      ]
-                    }
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
-                },
-                {
                   "name": "403 Forbidden – capability not granted",
                   "originalRequest": {
                     "method": "GET",
@@ -5920,41 +5771,6 @@
                   ],
                   "cookie": [],
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
-                },
-                {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/hd/enabled",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "hd",
-                        "enabled"
-                      ]
-                    }
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
                 },
                 {
                   "name": "403 Forbidden – capability not granted",
@@ -6291,54 +6107,6 @@
                   ],
                   "cookie": [],
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
-                },
-                {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/hd/address/:address?chainType=EVM",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "hd",
-                        "address",
-                        ":address"
-                      ],
-                      "query": [
-                        {
-                          "key": "chainType",
-                          "value": "EVM"
-                        }
-                      ],
-                      "variable": [
-                        {
-                          "key": "address",
-                          "value": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
-                        }
-                      ]
-                    }
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
                 },
                 {
                   "name": "403 Forbidden – capability not granted",
@@ -6770,55 +6538,6 @@
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
                 },
                 {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/hd/address-index/:addressIndex?chainType=EVM",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "hd",
-                        "address-index",
-                        ":addressIndex"
-                      ],
-                      "query": [
-                        {
-                          "key": "chainType",
-                          "value": "EVM",
-                          "description": "Required"
-                        }
-                      ],
-                      "variable": [
-                        {
-                          "key": "addressIndex",
-                          "value": "12"
-                        }
-                      ]
-                    }
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
-                },
-                {
                   "name": "403 Forbidden – capability not granted",
                   "originalRequest": {
                     "method": "GET",
@@ -7169,59 +6888,6 @@
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
                 },
                 {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "POST",
-                    "header": [
-                      {
-                        "key": "Content-Type",
-                        "value": "application/json"
-                      },
-                      {
-                        "key": "Idempotency-Key",
-                        "value": "{{$guid}}"
-                      },
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "body": {
-                      "mode": "raw",
-                      "raw": "{\n  \"chainType\": \"EVM\",\n  \"addressIndex\": 12,\n  \"chainId\": 8453,\n  \"transaction\": {\n    \"to\": \"0x2222222222222222222222222222222222222222\",\n    \"value\": \"0x0\",\n    \"data\": \"0xa9059cbb0000000000000000000000002222222222222222222222222222222222222222000000000000000000000000000000000000000000000000000000000ee6b280\",\n    \"gasLimit\": \"0x11170\"\n  },\n  \"cNGN\": true\n}",
-                      "options": {
-                        "raw": {
-                          "language": "json"
-                        }
-                      }
-                    },
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/hd/sign",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "hd",
-                        "sign"
-                      ]
-                    },
-                    "description": "Sign an EVM/Solana transaction with a business HD wallet (or paymaster when addressIndex omitted)."
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
-                },
-                {
                   "name": "403 Forbidden – capability not granted",
                   "originalRequest": {
                     "method": "POST",
@@ -7562,54 +7228,6 @@
                   ],
                   "cookie": [],
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
-                },
-                {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "POST",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/hd/deactivate/:walletId?chainType=EVM",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "hd",
-                        "deactivate",
-                        ":walletId"
-                      ],
-                      "query": [
-                        {
-                          "key": "chainType",
-                          "value": "EVM"
-                        }
-                      ],
-                      "variable": [
-                        {
-                          "key": "walletId",
-                          "value": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
-                        }
-                      ]
-                    }
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
                 },
                 {
                   "name": "403 Forbidden – capability not granted",
@@ -7957,7 +7575,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": true,\n  \"message\": \"Transfer submitted successfully\",\n  \"data\": {\n    \"id\": \"9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9\",\n    \"type\": \"TRANSFER\",\n    \"chainType\": \"EVM\",\n    \"network\": \"MAINNET\",\n    \"chainId\": 8453,\n    \"signerType\": \"HD_WALLET\",\n    \"fromAddress\": \"0x71C7656EC7ab88b098defB751B7401B5f6d8976F\",\n    \"addressIndex\": 12,\n    \"toAddress\": \"0x2222222222222222222222222222222222222222\",\n    \"amount\": \"150.00\",\n    \"valueUsd\": \"150.00\",\n    \"tokenAddress\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\n    \"data\": null,\n    \"value\": null,\n    \"txHash\": \"0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n    \"status\": \"COMPLETED\",\n    \"gasUsed\": \"70152\",\n    \"feeWei\": \"12030000000000\",\n    \"explorerUrl\": \"https://basescan.org\",\n    \"explorerTxUrl\": \"https://basescan.org/tx/0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n    \"createdAt\": \"2026-07-03T08:14:02.771Z\",\n    \"updatedAt\": \"2026-07-03T08:14:09.010Z\"\n  }\n}"
+                  "body": "{\n  \"status\": true,\n  \"message\": \"Transfer submitted successfully\",\n  \"data\": {\n    \"id\": \"9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9\",\n    \"type\": \"TRANSFER\",\n    \"chainType\": \"EVM\",\n    \"network\": \"MAINNET\",\n    \"chainId\": 8453,\n    \"signerType\": \"BUSINESS_HD\",\n    \"fromAddress\": \"0x71C7656EC7ab88b098defB751B7401B5f6d8976F\",\n    \"addressIndex\": 12,\n    \"toAddress\": \"0x2222222222222222222222222222222222222222\",\n    \"amount\": \"150.00\",\n    \"valueUsd\": \"150.00\",\n    \"tokenAddress\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\n    \"data\": null,\n    \"value\": null,\n    \"txHash\": \"0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n    \"status\": \"COMPLETED\",\n    \"gasUsed\": \"70152\",\n    \"feeWei\": \"12030000000000\",\n    \"explorerUrl\": \"https://basescan.org\",\n    \"explorerTxUrl\": \"https://basescan.org/tx/0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n    \"createdAt\": \"2026-07-03T08:14:02.771Z\",\n    \"updatedAt\": \"2026-07-03T08:14:09.010Z\"\n  }\n}"
                 },
                 {
                   "name": "422 Unprocessable – transfer failed",
@@ -8009,7 +7627,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Transfer failed\",\n  \"data\": {\n    \"id\": \"9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9\",\n    \"type\": \"TRANSFER\",\n    \"chainType\": \"EVM\",\n    \"network\": \"MAINNET\",\n    \"chainId\": 8453,\n    \"signerType\": \"HD_WALLET\",\n    \"fromAddress\": \"0x71C7656EC7ab88b098defB751B7401B5f6d8976F\",\n    \"addressIndex\": 12,\n    \"toAddress\": \"0x2222222222222222222222222222222222222222\",\n    \"amount\": \"150.00\",\n    \"valueUsd\": \"150.00\",\n    \"tokenAddress\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\n    \"data\": null,\n    \"value\": null,\n    \"txHash\": null,\n    \"status\": \"FAILED\",\n    \"gasUsed\": null,\n    \"feeWei\": null,\n    \"explorerUrl\": \"https://basescan.org\",\n    \"explorerTxUrl\": null,\n    \"createdAt\": \"2026-07-03T08:14:02.771Z\",\n    \"updatedAt\": \"2026-07-03T08:14:09.010Z\",\n    \"error\": \"execution reverted: transfer amount exceeds balance\"\n  }\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Transfer failed\",\n  \"data\": {\n    \"id\": \"9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9\",\n    \"type\": \"TRANSFER\",\n    \"chainType\": \"EVM\",\n    \"network\": \"MAINNET\",\n    \"chainId\": 8453,\n    \"signerType\": \"BUSINESS_HD\",\n    \"fromAddress\": \"0x71C7656EC7ab88b098defB751B7401B5f6d8976F\",\n    \"addressIndex\": 12,\n    \"toAddress\": \"0x2222222222222222222222222222222222222222\",\n    \"amount\": \"150.00\",\n    \"valueUsd\": \"150.00\",\n    \"tokenAddress\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\n    \"data\": null,\n    \"value\": null,\n    \"txHash\": null,\n    \"status\": \"FAILED\",\n    \"gasUsed\": null,\n    \"feeWei\": null,\n    \"explorerUrl\": \"https://basescan.org\",\n    \"explorerTxUrl\": null,\n    \"createdAt\": \"2026-07-03T08:14:02.771Z\",\n    \"updatedAt\": \"2026-07-03T08:14:09.010Z\",\n    \"error\": \"execution reverted: transfer amount exceeds balance\"\n  }\n}"
                 },
                 {
                   "name": "400 Validation error",
@@ -8272,58 +7890,6 @@
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
                 },
                 {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "POST",
-                    "header": [
-                      {
-                        "key": "Content-Type",
-                        "value": "application/json"
-                      },
-                      {
-                        "key": "Idempotency-Key",
-                        "value": "{{$guid}}"
-                      },
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "body": {
-                      "mode": "raw",
-                      "raw": "{\n  \"fromAddress\": 12,\n  \"toAddress\": \"0x2222222222222222222222222222222222222222\",\n  \"amount\": \"150.00\",\n  \"chainType\": \"EVM\",\n  \"chainId\": 8453,\n  \"network\": \"MAINNET\",\n  \"cNGN\": true\n}",
-                      "options": {
-                        "raw": {
-                          "language": "json"
-                        }
-                      }
-                    },
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/transaction",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "transaction"
-                      ]
-                    },
-                    "description": "Initiate a token/value transfer. Also mounted at /v1/wallet/transfer. Requires Idempotency-Key."
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
-                },
-                {
                   "name": "403 Forbidden – capability not granted",
                   "originalRequest": {
                     "method": "POST",
@@ -8578,7 +8144,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": true,\n  \"message\": \"Transaction history retrieved\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": \"9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9\",\n        \"type\": \"TRANSFER\",\n        \"chainType\": \"EVM\",\n        \"network\": \"MAINNET\",\n        \"chainId\": 8453,\n        \"signerType\": \"HD_WALLET\",\n        \"fromAddress\": \"0x71C7656EC7ab88b098defB751B7401B5f6d8976F\",\n        \"addressIndex\": 12,\n        \"toAddress\": \"0x2222222222222222222222222222222222222222\",\n        \"amount\": \"150.00\",\n        \"valueUsd\": \"150.00\",\n        \"tokenAddress\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\n        \"data\": null,\n        \"value\": null,\n        \"txHash\": \"0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n        \"status\": \"COMPLETED\",\n        \"gasUsed\": \"70152\",\n        \"feeWei\": \"12030000000000\",\n        \"explorerUrl\": \"https://basescan.org\",\n        \"explorerTxUrl\": \"https://basescan.org/tx/0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n        \"createdAt\": \"2026-07-03T08:14:02.771Z\",\n        \"updatedAt\": \"2026-07-03T08:14:09.010Z\"\n      }\n    ],\n    \"pagination\": {\n      \"total\": 1,\n      \"limit\": 20,\n      \"offset\": 0,\n      \"hasMore\": false,\n      \"nextOffset\": null\n    }\n  }\n}"
+                  "body": "{\n  \"status\": true,\n  \"message\": \"Transaction history retrieved\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": \"9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9\",\n        \"type\": \"TRANSFER\",\n        \"chainType\": \"EVM\",\n        \"network\": \"MAINNET\",\n        \"chainId\": 8453,\n        \"signerType\": \"BUSINESS_HD\",\n        \"fromAddress\": \"0x71C7656EC7ab88b098defB751B7401B5f6d8976F\",\n        \"addressIndex\": 12,\n        \"toAddress\": \"0x2222222222222222222222222222222222222222\",\n        \"amount\": \"150.00\",\n        \"valueUsd\": \"150.00\",\n        \"tokenAddress\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\n        \"data\": null,\n        \"value\": null,\n        \"txHash\": \"0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n        \"status\": \"COMPLETED\",\n        \"gasUsed\": \"70152\",\n        \"feeWei\": \"12030000000000\",\n        \"explorerUrl\": \"https://basescan.org\",\n        \"explorerTxUrl\": \"https://basescan.org/tx/0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n        \"createdAt\": \"2026-07-03T08:14:02.771Z\",\n        \"updatedAt\": \"2026-07-03T08:14:09.010Z\"\n      }\n    ],\n    \"pagination\": {\n      \"total\": 1,\n      \"limit\": 20,\n      \"offset\": 0,\n      \"hasMore\": false,\n      \"nextOffset\": null\n    }\n  }\n}"
                 },
                 {
                   "name": "401 Unauthorized – missing token",
@@ -8634,61 +8200,6 @@
                   ],
                   "cookie": [],
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
-                },
-                {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/transaction/history?chainType=EVM&status=COMPLETED&limit=20&offset=0",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "transaction",
-                        "history"
-                      ],
-                      "query": [
-                        {
-                          "key": "chainType",
-                          "value": "EVM",
-                          "description": "Optional"
-                        },
-                        {
-                          "key": "status",
-                          "value": "COMPLETED",
-                          "description": "Optional: PENDING|PROCESSING|COMPLETED|FAILED"
-                        },
-                        {
-                          "key": "limit",
-                          "value": "20"
-                        },
-                        {
-                          "key": "offset",
-                          "value": "0"
-                        }
-                      ]
-                    }
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
                 },
                 {
                   "name": "403 Forbidden – capability not granted",
@@ -8926,7 +8437,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": true,\n  \"message\": \"Transaction retrieved\",\n  \"data\": {\n    \"id\": \"9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9\",\n    \"type\": \"TRANSFER\",\n    \"chainType\": \"EVM\",\n    \"network\": \"MAINNET\",\n    \"chainId\": 8453,\n    \"signerType\": \"HD_WALLET\",\n    \"fromAddress\": \"0x71C7656EC7ab88b098defB751B7401B5f6d8976F\",\n    \"addressIndex\": 12,\n    \"toAddress\": \"0x2222222222222222222222222222222222222222\",\n    \"amount\": \"150.00\",\n    \"valueUsd\": \"150.00\",\n    \"tokenAddress\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\n    \"data\": null,\n    \"value\": null,\n    \"txHash\": \"0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n    \"status\": \"COMPLETED\",\n    \"gasUsed\": \"70152\",\n    \"feeWei\": \"12030000000000\",\n    \"explorerUrl\": \"https://basescan.org\",\n    \"explorerTxUrl\": \"https://basescan.org/tx/0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n    \"createdAt\": \"2026-07-03T08:14:02.771Z\",\n    \"updatedAt\": \"2026-07-03T08:14:09.010Z\"\n  }\n}"
+                  "body": "{\n  \"status\": true,\n  \"message\": \"Transaction retrieved\",\n  \"data\": {\n    \"id\": \"9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9\",\n    \"type\": \"TRANSFER\",\n    \"chainType\": \"EVM\",\n    \"network\": \"MAINNET\",\n    \"chainId\": 8453,\n    \"signerType\": \"BUSINESS_HD\",\n    \"fromAddress\": \"0x71C7656EC7ab88b098defB751B7401B5f6d8976F\",\n    \"addressIndex\": 12,\n    \"toAddress\": \"0x2222222222222222222222222222222222222222\",\n    \"amount\": \"150.00\",\n    \"valueUsd\": \"150.00\",\n    \"tokenAddress\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\n    \"data\": null,\n    \"value\": null,\n    \"txHash\": \"0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n    \"status\": \"COMPLETED\",\n    \"gasUsed\": \"70152\",\n    \"feeWei\": \"12030000000000\",\n    \"explorerUrl\": \"https://basescan.org\",\n    \"explorerTxUrl\": \"https://basescan.org/tx/0x9d8c7b6a5e4f3c2b1a0987654321fedcba9876543210abcdef1234567890abcd\",\n    \"createdAt\": \"2026-07-03T08:14:02.771Z\",\n    \"updatedAt\": \"2026-07-03T08:14:09.010Z\"\n  }\n}"
                 },
                 {
                   "name": "404 Not Found",
@@ -9009,47 +8520,6 @@
                   ],
                   "cookie": [],
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
-                },
-                {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/transaction/:id",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "transaction",
-                        ":id"
-                      ],
-                      "variable": [
-                        {
-                          "key": "id",
-                          "value": "9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9"
-                        }
-                      ]
-                    }
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
                 },
                 {
                   "name": "403 Forbidden – capability not granted",
@@ -9274,41 +8744,6 @@
                   ],
                   "cookie": [],
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
-                },
-                {
-                  "name": "403 Forbidden – test token",
-                  "originalRequest": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{wallet_token}}"
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{wallet_base_url}}/v1/wallet/balance",
-                      "host": [
-                        "{{wallet_base_url}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "wallet",
-                        "balance"
-                      ]
-                    },
-                    "description": "Business gas/credit balance in USD."
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
                 },
                 {
                   "name": "403 Forbidden – capability not granted",
@@ -9709,7 +9144,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"status\": true,\n  \"message\": \"Payments retrieved successfully\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": \"pay_01HZX8N2K9\",\n        \"purpose\": \"SUBSCRIPTION\",\n        \"status\": \"SUCCESS\",\n        \"amount\": 1500000,\n        \"currency\": \"NGN\",\n        \"paymentRef\": \"sub_charge_9f2a1c\",\n        \"subscriptionId\": \"9c3d5a7e-1b2c-4d5e-8f90-abcdef123456\",\n        \"projectId\": \"66f0a1b2c3d4e5f601234567\",\n        \"planId\": 3,\n        \"billingCycle\": \"MONTHLY\",\n        \"businessId\": \"42\",\n        \"providerId\": \"prov_kora\",\n        \"reference\": \"KPY-REF-0099\",\n        \"amountUsd\": \"9.87\",\n        \"description\": \"Pro plan — monthly\",\n        \"createdBy\": \"system\",\n        \"createdAt\": \"2026-06-01T09:15:00.000Z\",\n        \"updatedAt\": \"2026-06-01T09:15:03.000Z\"\n      }\n    ],\n    \"total\": 1,\n    \"page\": 1,\n    \"pageSize\": 20\n  }\n}"
+              "body": "{\n  \"status\": true,\n  \"message\": \"Payments retrieved successfully\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": \"pay_01HZX8N2K9\",\n        \"purpose\": \"SUBSCRIPTION\",\n        \"status\": \"SUCCESS\",\n        \"amount\": 1500000,\n        \"currency\": \"NGN\",\n        \"paymentRef\": \"sub_charge_9f2a1c\",\n        \"subscriptionId\": \"9c3d5a7e-1b2c-4d5e-8f90-abcdef123456\",\n        \"projectId\": \"66f0a1b2c3d4e5f601234567\",\n        \"planId\": 3,\n        \"billingCycle\": \"MONTHLY\",\n        \"businessId\": \"42\",\n        \"providerId\": \"prov_kora\",\n        \"reference\": \"KPY-REF-0099\",\n        \"amountUsd\": \"9.87\",\n        \"description\": \"Pro plan, monthly\",\n        \"createdBy\": \"system\",\n        \"createdAt\": \"2026-06-01T09:15:00.000Z\",\n        \"updatedAt\": \"2026-06-01T09:15:03.000Z\"\n      }\n    ],\n    \"total\": 1,\n    \"page\": 1,\n    \"pageSize\": 20\n  }\n}"
             },
             {
               "name": "401 — Missing / invalid token",
@@ -9738,34 +9173,6 @@
               ],
               "cookie": [],
               "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
-            },
-            {
-              "name": "403 — Test token on live route",
-              "originalRequest": {
-                "method": "GET",
-                "header": [],
-                "url": {
-                  "raw": "{{gatewayUrl}}/v1/payments",
-                  "host": [
-                    "{{gatewayUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "payments"
-                  ]
-                }
-              },
-              "status": "Forbidden",
-              "code": 403,
-              "_postman_previewlanguage": "json",
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
             },
             {
               "name": "429 — Too many requests",
@@ -9852,7 +9259,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"status\": true,\n  \"message\": \"Subscription payments retrieved successfully\",\n  \"data\": [\n    {\n      \"id\": \"pay_01HZX8N2K9\",\n      \"purpose\": \"SUBSCRIPTION\",\n      \"status\": \"SUCCESS\",\n      \"amount\": 1500000,\n      \"currency\": \"NGN\",\n      \"paymentRef\": \"sub_charge_9f2a1c\",\n      \"subscriptionId\": \"9c3d5a7e-1b2c-4d5e-8f90-abcdef123456\",\n      \"projectId\": \"66f0a1b2c3d4e5f601234567\",\n      \"planId\": 3,\n      \"billingCycle\": \"MONTHLY\",\n      \"businessId\": \"42\",\n      \"providerId\": \"prov_kora\",\n      \"reference\": \"KPY-REF-0099\",\n      \"amountUsd\": \"9.87\",\n      \"description\": \"Pro plan — monthly\",\n      \"createdBy\": \"system\",\n      \"createdAt\": \"2026-06-01T09:15:00.000Z\",\n      \"updatedAt\": \"2026-06-01T09:15:03.000Z\"\n    }\n  ]\n}"
+              "body": "{\n  \"status\": true,\n  \"message\": \"Subscription payments retrieved successfully\",\n  \"data\": [\n    {\n      \"id\": \"pay_01HZX8N2K9\",\n      \"purpose\": \"SUBSCRIPTION\",\n      \"status\": \"SUCCESS\",\n      \"amount\": 1500000,\n      \"currency\": \"NGN\",\n      \"paymentRef\": \"sub_charge_9f2a1c\",\n      \"subscriptionId\": \"9c3d5a7e-1b2c-4d5e-8f90-abcdef123456\",\n      \"projectId\": \"66f0a1b2c3d4e5f601234567\",\n      \"planId\": 3,\n      \"billingCycle\": \"MONTHLY\",\n      \"businessId\": \"42\",\n      \"providerId\": \"prov_kora\",\n      \"reference\": \"KPY-REF-0099\",\n      \"amountUsd\": \"9.87\",\n      \"description\": \"Pro plan, monthly\",\n      \"createdBy\": \"system\",\n      \"createdAt\": \"2026-06-01T09:15:00.000Z\",\n      \"updatedAt\": \"2026-06-01T09:15:03.000Z\"\n    }\n  ]\n}"
             },
             {
               "name": "200 — No payments (empty list)",

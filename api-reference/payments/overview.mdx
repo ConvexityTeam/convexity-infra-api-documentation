@@ -1,26 +1,19 @@
 ---
 title: Overview
-description: "Payment records and virtual bank accounts for wallet top-ups and subscription billing."
+description: "Create deposit accounts for wallet top-ups and subscriptions, and list payments."
 ---
 
-The **Payments** API lets you list the payments collected for your project and mint
-one-time deposit accounts that settle into a wallet top-up or a subscription. Depending
-on the settlement rail, a deposit account is either a **fiat bank account** (bank
-transfer in NGN) or a **stablecoin deposit wallet** (USDC or cNGN, on-chain).
+The **Payments** API funds your project. You create a one-time deposit account, the payer sends
+the exact amount to it, and the payment settles automatically into a subscription or a wallet
+top-up.
 
-## How funding works
+A deposit account is on one of two settlement rails:
 
-1. **Mint a deposit account** with [Create deposit account](/api-reference/payments/create-deposit-account),
-   stating the purpose: a subscription (`planId` + `billingCycle`) or a wallet
-   top-up (USD `amount`).
-2. **The payer sends the exact `amountExpected`** to the account before `expiryAt`:
-   a bank transfer for `FIAT`, an on-chain token transfer for `STABLECOIN`.
-3. **Settlement is automatic**: the deposit is verified, an idempotent payment
-   record is written, and the purpose is applied: the subscription activates (with
-   product access granted) or the wallet balance is credited.
+- **`FIAT`**: a bank account that accepts naira transfers.
+- **`STABLECOIN`**: an on-chain wallet that accepts USDC or cNGN.
 
-The step-by-step version, including per-rail payer instructions, lives in the
-[Fund and subscribe](/guides/fund-and-subscribe) guide.
+[Fund and subscribe](/guides/fund-and-subscribe) walks through the flow, including renewals,
+prorated upgrades, and how to show each rail to a payer.
 
 ## The payment object
 
@@ -47,26 +40,16 @@ The step-by-step version, including per-rail payer instructions, lives in the
 
 ## The deposit account object
 
-Returned by [Create deposit account](/api-reference/payments/create-deposit-account) in the
-`data` array, one entry per active provider. Each account is bound to a single expected
-amount and expires.
-
-The object is a **discriminated union on `kind`**: the keys present depend on the rail, and
-you only ever receive the keys for that rail. Always branch on `kind`; do not assume a field
-exists across both.
-
-<Warning>
-  A `FIAT` account carries **no** on-chain keys (`walletAddress`, `token`, `chainId`, …) and a
-  `STABLECOIN` account carries **no** bank keys (`accountNumber`, `bankName`, …). The
-  irrelevant keys are **absent**, not `null`.
-</Warning>
+[Create deposit account](/api-reference/payments/create-deposit-account) returns these in the
+`data` array, one per active rail. Check `kind` first: each kind has its own fields, and the
+other kind's fields are **absent**, not `null`.
 
 ### `FIAT`: bank transfer
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
 | `kind` | `string` | Always `FIAT`. |
-| `accountNumber` | `string` | Virtual bank account number to pay into. |
+| `accountNumber` | `string` | Bank account number to pay into. |
 | `accountName` | `string` | Account holder name. |
 | `bankName` | `string` | Bank the account is held with. |
 | `bankCode` | `string` | Bank code. |
@@ -101,30 +84,6 @@ exists across both.
 
 ## FX rate lock
 
-Every amount in a deposit-account response is priced at a single NGN/USD rate,
-returned as `fxRate` (USD per 1 NGN). The rate is **locked for the life of the
-account**: when the deposit lands, settlement converts at the quoted rate, not
-the live market rate, so what the payer owes and what gets credited can't
-drift inside the deposit window. After `expiryAt` the lock (and the account)
-expires; request a new account to get a fresh rate.
-
-## Subscription upgrades are prorated
-
-If the project already holds an **active paid subscription to a different plan
-of the same product**, a subscription request is treated as an upgrade:
-
-- The unused value of the current subscription (`current plan price × fraction
-  of the billing period remaining`) is credited against the new plan's price.
-- Only the difference is charged. All amounts in the response already reflect
-  the credit, priced at the locked `fxRate`.
-- When the payment settles, the new subscription starts a full fresh period,
-  the old subscription is cancelled, and its product access is replaced by the
-  new plan's.
-- Moving from a **free** plan to a paid plan of the same product works the same
-  way, just with no credit: full price is charged, and the free subscription
-  and its access grant are replaced on settlement.
-- If the credit would cover the entire new price (a downgrade or near-equal
-  switch), the request is rejected: no-charge plan switches are not supported.
-
-No special request field is needed: upgrades are detected server-side, and a
-renewal is just a new request with the same `planId`.
+All amounts in the response use one NGN/USD rate, `fxRate` (USD per 1 NGN). The rate is locked
+until `expiryAt`, so the amount owed doesn't change while the payer completes the transfer.
+After that, create a new account to get a fresh rate.

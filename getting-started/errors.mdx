@@ -1,11 +1,10 @@
 ---
 title: Errors
-description: "The shared error model, status codes, and validation error format used across the Infra API."
+description: "Error format, status codes, common messages, and which requests to retry."
 icon: triangle-exclamation
 ---
 
-All services report failures through the same envelope, so you can handle errors
-uniformly regardless of which endpoint you called.
+Every service returns errors in the same format.
 
 ## Error shape
 
@@ -16,7 +15,7 @@ uniformly regardless of which endpoint you called.
 }
 ```
 
-Validation failures add an `errors` array of field-level messages:
+Validation errors add an `errors` array with one message per field:
 
 ```json
 {
@@ -32,13 +31,11 @@ Validation failures add an `errors` array of field-level messages:
 |-------|------|-------------|
 | `status` | `boolean` | Always `false` on error. |
 | `message` | `string` | Human-readable error summary. |
-| `errors` | `string[]` | Optional. Per-field validation messages (`field: message`). |
+| `errors` | `string[]` | Validation errors only. Each entry is `field: message`. |
 
 <Info>
-  **Token endpoint is different**
-
-  `POST /v1/oauth/token` returns OAuth 2.0 error bodies (`{ "error", "error_description" }`)
-  rather than this envelope. See [Authentication](/getting-started/authentication#token-errors).
+  `POST /v1/oauth/token` returns OAuth 2.0 errors instead. See
+  [Token errors](/getting-started/authentication#token-errors).
 </Info>
 
 ## Status codes
@@ -46,32 +43,35 @@ Validation failures add an `errors` array of field-level messages:
 | Status | Meaning | Typical cause |
 |--------|---------|---------------|
 | `200 OK` | Success | Request completed. |
-| `201 Created` | Created | A new resource (subscription, transfer) was created. |
-| `202 Accepted` | Accepted | Work was queued (e.g. webhook resend). |
+| `201 Created` | Created | A new resource was created. |
+| `202 Accepted` | Accepted | A transfer or transaction was accepted and is still running. |
 | `400 Bad Request` | Invalid input | Malformed parameter, body, or unsupported value. |
 | `401 Unauthorized` | Not authenticated | Missing/invalid token, or missing project/business context. |
-| `402 Payment Required` | Insufficient funds | Wallet balance cannot cover estimated gas. |
-| `403 Forbidden` | Not authorized | Test token used, missing capability, or cross-business access. |
-| `404 Not Found` | No such resource | Unknown id, or a resource not owned by your project. |
+| `402 Payment Required` | Insufficient funds | Your USD balance can't cover gas, or you have no active subscription. |
+| `403 Forbidden` | Not authorized | Missing capability, suspended project, or another business's resource. |
+| `404 Not Found` | No such resource | Unknown ID, or a resource your project doesn't own. |
+| `409 Conflict` | Conflicting request | `Idempotency-Key` reused, or the resource already exists. |
 | `422 Unprocessable Entity` | Semantic failure | Validation passed but the operation failed (e.g. transfer reverted). |
-| `429 Too Many Requests` | Rate limited | Throttle exceeded; honour `retryAfter`. |
-| `503 Service Unavailable` | Upstream issue | Dependency (e.g. gas pricing) temporarily unavailable; retry. |
+| `429 Too Many Requests` | Rate limited | Wait `retryAfter` seconds. |
+| `503 Service Unavailable` | Upstream issue | A dependency is temporarily unavailable. Retry shortly. |
 
 ## Common error messages
 
 | Status | Message | Where |
 |--------|---------|-------|
 | `401` | `Authorization token is missing or malformed.` | Any guarded endpoint. |
-| `401` | `Invalid token` | Token failed verification. |
+| `401` | `Token has expired` | Request a new token. |
+| `401` | `Invalid token` | The token failed verification. |
 | `401` | `Token is missing project or business context` | Token lacks the required claims. |
-| `403` | `Test tokens are not allowed, please use your live api key.` | Business endpoints. |
-| `403` | `Missing required capability: <capability>` | Blockchain Events endpoints. |
+| `403` | `Capability <capability> not granted` | Wallet, Tokenization, and Blockchain Events. Your plan doesn't include it. |
 | `403` | `Unauthorized: Cannot access wallet from other business` | Wallet endpoints. |
-| `404` | `<Resource> not found` | Lookups by id. |
+| `404` | `<Resource> not found` | Lookups by ID. |
 
-<Tip>
-  **Retry strategy**
+## What to retry
 
-  Retry `429` after the `retryAfter` interval, and retry `503` after a short backoff.
-  Do **not** retry `400`, `401`, `403`, `404`, or `422` without changing the request.
-</Tip>
+- **Retry** `429` after `retryAfter` seconds, and `503` after a short wait.
+- **Get a new token**, then retry, on `401: Token has expired`.
+- **Fix the request first** on `400`, `403`, `404`, and `422`.
+
+When you retry a request that requires an `Idempotency-Key`, follow the
+[idempotency rules](/getting-started/conventions#idempotency).

@@ -2300,7 +2300,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n    \"status\": true,\n    \"message\": \"New API key pair generated; credentials sent to the business email when available.\"\n}"
+                  "body": "{\n    \"status\": true,\n    \"message\": \"New API key generated; credentials sent to the business email when available.\"\n}"
                 }
               ]
             },
@@ -2459,7 +2459,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n    \"status\": true,\n    \"message\": \"API keys retrieved successfully\",\n    \"data\": [\n        {\n            \"keyId\": \"dba0059a-80b1-4606-a313-edaaf83ce6b7\",\n            \"prefix\": \"sk_test_\",\n            \"lastFour\": \"80b8\",\n            \"type\": \"test\",\n            \"status\": \"active\",\n            \"createdAt\": \"2026-04-20T02:16:01.582Z\"\n        },\n        {\n            \"keyId\": \"ed659fa4-5847-4872-9430-e0abb9ac9a52\",\n            \"prefix\": \"sk_live_\",\n            \"lastFour\": \"533a\",\n            \"type\": \"live\",\n            \"status\": \"active\",\n            \"createdAt\": \"2026-04-20T02:16:01.582Z\"\n        }\n    ]\n}"
+                  "body": "{\n    \"status\": true,\n    \"message\": \"API keys retrieved successfully\",\n    \"data\": [\n        {\n            \"keyId\": \"ed659fa4-5847-4872-9430-e0abb9ac9a52\",\n            \"prefix\": \"sk_\",\n            \"lastFour\": \"533a\",\n            \"status\": \"active\",\n            \"createdAt\": \"2026-04-20T02:16:01.582Z\"\n        }\n    ]\n}"
                 }
               ]
             },
@@ -6899,7 +6899,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "sk_live_<your_secret_key>",
+                  "value": "sk_<your_secret_key>",
                   "type": "string"
                 }
               ]
@@ -6908,7 +6908,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_test_<your_secret_key>\"\r\n    // \"scope\": \"indexer.history.read\"\r\n}",
+              "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_<your_secret_key>\"\r\n    // \"scope\": \"indexer.history.read\"\r\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6934,7 +6934,7 @@
                 "header": [],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_live_<your_secret_key>\"\r\n}",
+                  "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_<your_secret_key>\"\r\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -9150,7 +9150,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n    \"status\": true,\n    \"message\": \"Token transferred successfully\",\n    \"data\": {\n        \"id\": \"4e28ebce-af5c-46ce-82bc-10268417c748\",\n        \"type\": \"TRANSFER\",\n        \"chainType\": \"EVM\",\n        \"network\": \"TESTNET\",\n        \"chainId\": 84532,\n        \"signerType\": \"BUSINESS_HD\",\n        \"fromAddress\": \"0x19F538a73e26F90cd8F76fb362B909B169df4E44\",\n        \"addressIndex\": null,\n        \"toAddress\": \"0xd4449db2bc50a0c2b9da5780161308e644aec13d\",\n        \"amount\": \"1\",\n        \"tokenAddress\": \"0x52039f4a08a859a71aed669491f60ac59e324802\",\n        \"data\": null,\n        \"value\": null,\n        \"txHash\": \"0x6cab56e2c35ee6de578b5a670ba4109389c4206c99558d8b420ef405c40c42f9\",\n        \"status\": \"COMPLETED\",\n        \"gasUsed\": \"195907\",\n        \"feeWei\": \"1410530400000\",\n        \"createdAt\": \"2026-06-18T11:30:44.374Z\",\n        \"updatedAt\": \"2026-06-18T11:30:46.365Z\"\n    }\n}"
+                  "body": "{\n    \"status\": true,\n    \"message\": \"Token transferred successfully\",\n    \"data\": {\n        \"operationRef\": \"transfer_6cab56e2c35ee6de578b5a670ba4109389c\",\n        \"transactionId\": \"4e28ebce-af5c-46ce-82bc-10268417c748\",\n        \"txHash\": \"0x6cab56e2c35ee6de578b5a670ba4109389c4206c99558d8b420ef405c40c42f9\"\n    }\n}"
                 }
               ]
             },

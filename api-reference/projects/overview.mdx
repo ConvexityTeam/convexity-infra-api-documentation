@@ -1,34 +1,37 @@
 ---
 title: Overview
-description: "Manage the calling project: rotate its API key pair and control which IP addresses may authenticate with it."
+description: "Regenerate your project's API key and control which IP addresses can use it."
 ---
 
-The **Projects** API lets you manage the project whose credentials you are calling with:
-rotate its API key pair and restrict which IP addresses are allowed to authenticate.
+The **Projects** API manages the project that your token belongs to.
 
 ## Regenerating API keys
 
-[Regenerate API keys](/api-reference/projects/regenerate-api-keys) issues a fresh key pair
-and immediately invalidates the old one. For security the new key is **not** returned in the
-response; it is emailed to the business's registered address. Update your integration with
-the new key before the old one stops working.
+[Regenerate API keys](/api-reference/projects/regenerate-api-keys) replaces your secret key
+(`sk_...`) and emails the new one to your business's registered address. The key is never returned in
+the response.
 
-## IP whitelisting
+<Warning>
+  Your old key stops working within 30 seconds. Make sure you can read the registered email
+  inbox, and be ready to update your integration. Access tokens you already have keep working
+  until they expire.
+</Warning>
 
-By default a project API key can be used from any address. Once you
-[add an IP](/api-reference/projects/add-ip-to-whitelist) to the allowlist, requests from any
-address **not** on the list are rejected. Manage the list with
-[List IP whitelist](/api-reference/projects/list-ip-whitelist) and
-[Remove IP from whitelist](/api-reference/projects/remove-ip-from-whitelist).
+## IP whitelist
+
+By default, your API key works from any IP address. Once you
+[add an address](/api-reference/projects/add-ip-to-whitelist), token requests from any other
+address are rejected with `403`. To allow every address again,
+[remove](/api-reference/projects/remove-ip-from-whitelist) all the entries.
 
 ## The whitelist entry object
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
-| `id` | `string` | Unique whitelist entry id (used to remove it). |
+| `id` | `string` | Unique entry ID. Use it to remove the entry. |
 | `projectId` | `string` | Project the entry belongs to. |
 | `ipAddress` | `string` | The allowed IPv4 or IPv6 address. |
-| `label` | `string \| null` | Optional human-readable label (e.g. `Production server`). |
+| `label` | `string \| null` | Optional label (e.g. `Production server`). |
 | `createdBy` | `string` | Actor that added the entry. |
 | `createdAt` | `string` | ISO 8601 UTC timestamp. |
 | `updatedAt` | `string` | ISO 8601 UTC timestamp. |

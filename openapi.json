@@ -12,8 +12,8 @@
   },
   "servers": [
     {
-      "url": "https://dev.api.withconvexity.com",
-      "description": "Development"
+      "url": "https://api.convexity.tools",
+      "description": "Production"
     }
   ],
   "security": [
@@ -28,11 +28,11 @@
     },
     {
       "name": "Projects",
-      "description": "Manage the calling project itself: rotate its API key pair and control which IP addresses may authenticate with it."
+      "description": "Manage the calling project itself: regenerate its secret API key and control which IP addresses may authenticate with it."
     },
     {
       "name": "Payments",
-      "description": "List project and subscription payments, and mint virtual bank accounts (via KoraPay) for wallet top-ups and subscriptions."
+      "description": "List project and subscription payments, and create deposit accounts for wallet top-ups and subscriptions."
     },
     {
       "name": "Products",
@@ -44,7 +44,7 @@
     },
     {
       "name": "Wallet",
-      "description": "HD wallet lifecycle, balances, transfers, transaction signing, and supported-chain discovery. Wallets are scoped to the business in your token: accessing another business's wallet returns `403`.\n\n**Capabilities**: each operation is gated on a capability granted by your plan; a missing one returns `403: Missing required capability: <capability>`.\n\n| Capability | Grants |\n|---|---|\n| `wallet.hd.generate` | Generate wallets. |\n| `wallet.hd.read` | List and read wallets, counts, and HD status. |\n| `wallet.hd.sign` | Sign transactions. |\n| `wallet.hd.deactivate` | Deactivate a wallet. |\n| `wallet.transfer.create` | Initiate transfers. |\n| `wallet.transfer.read` | Read transaction history and records. |\n| `wallet.balance.read` | Read the USD balance. |"
+      "description": "Create HD wallets, read balances, send transfers, and sign and broadcast transactions. Wallets belong to the business in your token: using another business's wallet returns `403`."
     },
     {
       "name": "Indexer",
@@ -215,7 +215,7 @@
         ],
         "summary": "Regenerate API keys",
         "operationId": "regenerateApiKeys",
-        "description": "Generates a fresh API key pair for the calling project and immediately invalidates the old one. For security the new key is **not** returned in the response; it is emailed to the business's registered address. Requires a token carrying project + business context.",
+        "description": "Replaces the calling project's secret API key (`sk_...`) and emails the new one to the business's registered address. The key is **never** returned in the response. The old key stops working within 30 seconds: see [Regenerating API keys](/api-reference/projects/overview#regenerating-api-keys).",
         "responses": {
           "201": {
             "description": "Created",
@@ -226,7 +226,7 @@
                 },
                 "example": {
                   "status": true,
-                  "message": "A new API key pair has been generated and sent to your registered business email."
+                  "message": "A new API key has been sent to your registered business email. Your previous key no longer works."
                 }
               }
             }
@@ -255,7 +255,7 @@
         ],
         "summary": "List IP whitelist",
         "operationId": "listIpWhitelist",
-        "description": "Returns the IP addresses allowed to call the project with its API key. Call with a project API key.",
+        "description": "Returns the IP addresses allowed to exchange the project's API key for a token.",
         "responses": {
           "200": {
             "description": "OK",
@@ -291,7 +291,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Project context required: call this endpoint with a project API key."
+                  "message": "Project context required — call this endpoint with a project API key."
                 }
               }
             }
@@ -304,7 +304,7 @@
         ],
         "summary": "Add IP to whitelist",
         "operationId": "addIpToWhitelist",
-        "description": "Adds an IP address to the project allowlist. Once any address is whitelisted, requests from other addresses are rejected.",
+        "description": "Adds an IP address to the project's whitelist. Once the whitelist has an entry, token requests from any other address are rejected with `403`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -394,7 +394,7 @@
         ],
         "summary": "Remove IP from whitelist",
         "operationId": "removeIpFromWhitelist",
-        "description": "Removes an IP address from the project allowlist by its entry id. Returns `404` if the entry does not exist.",
+        "description": "Removes an IP address from the project's whitelist by its entry id. Returns `404` if the entry does not exist.",
         "parameters": [
           {
             "name": "id",
@@ -430,7 +430,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Project context required: call this endpoint with a project API key."
+                  "message": "Project context required — call this endpoint with a project API key."
                 }
               }
             }
@@ -771,14 +771,14 @@
                 },
                 "examples": {
                   "401_Unauthorized_missing_token": {
-                    "summary": "401 Unauthorized – missing token",
+                    "summary": "401 Unauthorized: missing token",
                     "value": {
                       "status": false,
                       "message": "Authorization token is missing or malformed."
                     }
                   },
                   "401_Unauthorized_expired_token": {
-                    "summary": "401 Unauthorized – expired token",
+                    "summary": "401 Unauthorized: expired token",
                     "value": {
                       "status": false,
                       "message": "Token has expired"
@@ -913,14 +913,14 @@
                 },
                 "examples": {
                   "401_Unauthorized_missing_token": {
-                    "summary": "401 Unauthorized – missing token",
+                    "summary": "401 Unauthorized: missing token",
                     "value": {
                       "status": false,
                       "message": "Authorization token is missing or malformed."
                     }
                   },
                   "401_Unauthorized_expired_token": {
-                    "summary": "401 Unauthorized – expired token",
+                    "summary": "401 Unauthorized: expired token",
                     "value": {
                       "status": false,
                       "message": "Token has expired"
@@ -1038,14 +1038,14 @@
                 },
                 "examples": {
                   "401_Unauthorized_missing_token": {
-                    "summary": "401 Unauthorized – missing token",
+                    "summary": "401 Unauthorized: missing token",
                     "value": {
                       "status": false,
                       "message": "Authorization token is missing or malformed."
                     }
                   },
                   "401_Unauthorized_expired_token": {
-                    "summary": "401 Unauthorized – expired token",
+                    "summary": "401 Unauthorized: expired token",
                     "value": {
                       "status": false,
                       "message": "Token has expired"
@@ -1231,14 +1231,14 @@
                 },
                 "examples": {
                   "401_Unauthorized_missing_token": {
-                    "summary": "401 Unauthorized – missing token",
+                    "summary": "401 Unauthorized: missing token",
                     "value": {
                       "status": false,
                       "message": "Authorization token is missing or malformed."
                     }
                   },
                   "401_Unauthorized_expired_token": {
-                    "summary": "401 Unauthorized – expired token",
+                    "summary": "401 Unauthorized: expired token",
                     "value": {
                       "status": false,
                       "message": "Token has expired"
@@ -1368,14 +1368,14 @@
                 },
                 "examples": {
                   "401_Unauthorized_missing_token": {
-                    "summary": "401 Unauthorized – missing token",
+                    "summary": "401 Unauthorized: missing token",
                     "value": {
                       "status": false,
                       "message": "Authorization token is missing or malformed."
                     }
                   },
                   "401_Unauthorized_expired_token": {
-                    "summary": "401 Unauthorized – expired token",
+                    "summary": "401 Unauthorized: expired token",
                     "value": {
                       "status": false,
                       "message": "Token has expired"
@@ -1509,14 +1509,14 @@
                 },
                 "examples": {
                   "401_Unauthorized_missing_token": {
-                    "summary": "401 Unauthorized – missing token",
+                    "summary": "401 Unauthorized: missing token",
                     "value": {
                       "status": false,
                       "message": "Authorization token is missing or malformed."
                     }
                   },
                   "401_Unauthorized_expired_token": {
-                    "summary": "401 Unauthorized – expired token",
+                    "summary": "401 Unauthorized: expired token",
                     "value": {
                       "status": false,
                       "message": "Token has expired"
@@ -1655,14 +1655,14 @@
                 },
                 "examples": {
                   "401_Unauthorized_missing_token": {
-                    "summary": "401 Unauthorized – missing token",
+                    "summary": "401 Unauthorized: missing token",
                     "value": {
                       "status": false,
                       "message": "Authorization token is missing or malformed."
                     }
                   },
                   "401_Unauthorized_expired_token": {
-                    "summary": "401 Unauthorized – expired token",
+                    "summary": "401 Unauthorized: expired token",
                     "value": {
                       "status": false,
                       "message": "Token has expired"
@@ -1858,21 +1858,9 @@
                 "schema": {
                   "type": "object"
                 },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.hd.generate not granted"
-                    }
-                  }
+                "example": {
+                  "status": false,
+                  "message": "Capability wallet.hd.generate not granted"
                 }
               }
             }
@@ -1907,7 +1895,7 @@
                     }
                   },
                   "429_Too_Many_Requests_throttled": {
-                    "summary": "429 Too Many Requests – throttled",
+                    "summary": "429 Too Many Requests: throttled",
                     "value": {
                       "status": false,
                       "message": "Too many requests. Please try again later.",
@@ -2034,231 +2022,9 @@
                 "schema": {
                   "type": "object"
                 },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.hd.read not granted"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
                 "example": {
                   "status": false,
-                  "message": "Too many requests. Please try again later.",
-                  "retryAfter": 60
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/wallet/hd/count": {
-      "get": {
-        "tags": [
-          "Wallet"
-        ],
-        "summary": "Get wallet count",
-        "operationId": "getWalletCount",
-        "description": "Returns the number of derived wallets, optionally filtered by chain. Requires `wallet.hd.read`.",
-        "parameters": [
-          {
-            "name": "chainType",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "EVM",
-                "SOLANA"
-              ]
-            },
-            "description": "Filter by chain."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Wallet count fetched successfully",
-                  "data": {
-                    "count": 42
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Authorization token is missing or malformed."
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "Payment required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "No subscription found for this product's plan"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.hd.read not granted"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Too many requests. Please try again later.",
-                  "retryAfter": 60
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/wallet/hd/enabled": {
-      "get": {
-        "tags": [
-          "Wallet"
-        ],
-        "summary": "Check HD enabled",
-        "operationId": "getHdEnabled",
-        "description": "Reports whether HD wallets are enabled for the business. Requires `wallet.hd.read`.",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "HD wallet status fetched",
-                  "data": {
-                    "enabled": true
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Authorization token is missing or malformed."
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "Payment required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "No subscription found for this product's plan"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.hd.read not granted"
-                    }
-                  }
+                  "message": "Capability wallet.hd.read not granted"
                 }
               }
             }
@@ -2377,21 +2143,14 @@
                 },
                 "examples": {
                   "403_Forbidden_other_business": {
-                    "summary": "403 Forbidden – other business",
+                    "summary": "403 Forbidden: other business",
                     "value": {
                       "status": false,
                       "message": "Unauthorized: Cannot access wallet from other business"
                     }
                   },
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
                   "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
+                    "summary": "403 Forbidden: capability not granted",
                     "value": {
                       "status": false,
                       "message": "Capability wallet.hd.read not granted"
@@ -2553,21 +2312,9 @@
                 "schema": {
                   "type": "object"
                 },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.hd.read not granted"
-                    }
-                  }
+                "example": {
+                  "status": false,
+                  "message": "Capability wallet.hd.read not granted"
                 }
               }
             }
@@ -2609,9 +2356,9 @@
         "tags": [
           "Wallet"
         ],
-        "summary": "Sign transaction",
+        "summary": "Sign and broadcast transaction",
         "operationId": "signTransaction",
-        "description": "Signs (and, where applicable, sponsors and submits) a transaction from a derived wallet identified by `addressIndex`. **Asynchronous by default**, like transfers: sponsored signs are validated, recorded, and answered `202` with the `PENDING` transaction while the relay executes on-chain. Poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open and answers `200` with the relay result (`txHash`, `gasUsed`, `feeWei`). Local-only signing (a non-EVM chain with `addressIndex`; nothing is broadcast) always answers `200` with the signed transaction. Requires the `wallet.hd.sign` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).",
+        "description": "Signs a transaction with one of your business wallets, pays the gas from a platform paymaster, and **broadcasts it on-chain**. Describe the call (`to`, `value`, `data`) and the API does the rest; the wallet needs no native token for gas.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open and get `200` with the broadcast result instead.\n\nRequires the `wallet.hd.sign` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2680,7 +2427,7 @@
                   },
                   "waitForCompletion": {
                     "type": "boolean",
-                    "description": "Optional. `true` = legacy synchronous mode: hold the request open for the relay outcome (`200` with `txHash`) instead of `202` + poll. Defaults to `false`."
+                    "description": "Optional. `true` holds the request open for the relay outcome (`200` with `txHash`) instead of `202` + poll. Defaults to `false`."
                   },
                   "webhookUrl": {
                     "type": "string",
@@ -2698,7 +2445,7 @@
               },
               "examples": {
                 "asyncWithWebhook": {
-                  "summary": "Sponsored sign (async + webhook)",
+                  "summary": "Asynchronous with webhook",
                   "value": {
                     "chainType": "EVM",
                     "chainId": 8453,
@@ -2713,7 +2460,7 @@
                   }
                 },
                 "waitForCompletion": {
-                  "summary": "Legacy synchronous mode",
+                  "summary": "Synchronous (wait for completion)",
                   "value": {
                     "chainType": "EVM",
                     "chainId": 8453,
@@ -2732,24 +2479,24 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "OK: returned only with `waitForCompletion: true`, once the transaction has settled.",
             "content": {
               "application/json": {
-                "schema": {
-                  "type": "object"
-                },
                 "example": {
                   "status": true,
                   "message": "Transaction signed successfully",
                   "data": {
-                    "signedTransaction": "0x02f8b18221058084...c0a0e1"
+                    "signedTransaction": {
+                      "txHash": "0x5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060",
+                      "from": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
+                    }
                   }
                 }
               }
             }
           },
           "202": {
-            "description": "Accepted (default for sponsored signs): the sign is recorded and relaying. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.",
+            "description": "Accepted (default): the transaction is recorded and is being broadcast. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.",
             "content": {
               "application/json": {
                 "example": {
@@ -2831,142 +2578,9 @@
                 "schema": {
                   "type": "object"
                 },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.hd.sign not granted"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too many requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
                 "example": {
                   "status": false,
-                  "message": "Too many requests. Please try again later.",
-                  "retryAfter": 60
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/wallet/hd/deactivate/{walletId}": {
-      "post": {
-        "tags": [
-          "Wallet"
-        ],
-        "summary": "Deactivate wallet",
-        "operationId": "deactivateWallet",
-        "description": "Deactivates a wallet so it is no longer used for new operations. Requires `wallet.hd.deactivate`.",
-        "parameters": [
-          {
-            "name": "walletId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Wallet id (UUID) to deactivate."
-          },
-          {
-            "name": "chainType",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": true,
-                  "message": "Wallet deactivated successfully",
-                  "data": null
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Authorization token is missing or malformed."
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "Payment required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "No subscription found for this product's plan"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "examples": {
-                  "403_Forbidden_other_business": {
-                    "summary": "403 Forbidden – other business",
-                    "value": {
-                      "status": false,
-                      "message": "Unauthorized: Cannot deactivate wallet from other business"
-                    }
-                  },
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.hd.deactivate not granted"
-                    }
-                  }
+                  "message": "Capability wallet.hd.sign not granted"
                 }
               }
             }
@@ -3056,7 +2670,7 @@
         ],
         "summary": "Initiate transfer",
         "operationId": "initiateTransfer",
-        "description": "Submits a token (or native) transfer from a derived wallet. **Asynchronous by default**: the request is validated, recorded, and answered `202` with the `PENDING` transaction while the on-chain execution continues. Poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open (typically 3–30s) and answers `201` (completed) or `422` (failed). On EVM testnets gas can be sponsored; on mainnet gas is debited from the business USD balance. Requires the `wallet.transfer.create` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).",
+        "description": "Sends a token or native transfer from one of your business wallets.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open (typically 3 to 30 seconds) and get `201` (completed) or `422` (failed) instead.\n\nOn EVM testnets gas can be sponsored; on mainnet it is debited from your USD balance. Requires the `wallet.transfer.create` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -3083,8 +2697,11 @@
                 ],
                 "properties": {
                   "fromAddress": {
-                    "type": ["string", "integer"],
-                    "description": "Sending wallet: either a complete wallet address (e.g. `0x71C7…976F`) or its HD `addressIndex` (e.g. `12`)."
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "description": "Sending wallet: either a full address (e.g. `0x71C7…976F`) or its HD `addressIndex` (e.g. `12`)."
                   },
                   "toAddress": {
                     "type": "string",
@@ -3115,7 +2732,7 @@
                   },
                   "waitForCompletion": {
                     "type": "boolean",
-                    "description": "Optional. `true` = legacy synchronous mode: hold the request open for the final outcome (`201`/`422`) instead of `202` + poll. Defaults to `false`."
+                    "description": "Optional. `true` holds the request open for the final outcome (`201`/`422`) instead of `202` + poll. Defaults to `false`."
                   },
                   "webhookUrl": {
                     "type": "string",
@@ -3133,7 +2750,7 @@
               },
               "examples": {
                 "byAddressIndex": {
-                  "summary": "From HD addressIndex (async + webhook)",
+                  "summary": "From HD address index, with webhook",
                   "value": {
                     "fromAddress": 12,
                     "toAddress": "0x2222222222222222222222222222222222222222",
@@ -3159,7 +2776,7 @@
                   }
                 },
                 "waitForCompletion": {
-                  "summary": "Legacy synchronous mode",
+                  "summary": "Synchronous (wait for completion)",
                   "value": {
                     "fromAddress": 12,
                     "toAddress": "0x2222222222222222222222222222222222222222",
@@ -3285,14 +2902,14 @@
                 },
                 "examples": {
                   "402_Payment_Required_insufficient_balance": {
-                    "summary": "402 Payment Required – insufficient balance",
+                    "summary": "402 Payment Required: insufficient balance",
                     "value": {
                       "status": false,
                       "message": "Insufficient balance to cover the gas fee for this transfer"
                     }
                   },
                   "402_Payment_Required_no_active_subscription": {
-                    "summary": "402 Payment Required – no active subscription",
+                    "summary": "402 Payment Required: no active subscription",
                     "value": {
                       "status": false,
                       "message": "No subscription found for this product's plan"
@@ -3309,21 +2926,9 @@
                 "schema": {
                   "type": "object"
                 },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.transfer.create not granted"
-                    }
-                  }
+                "example": {
+                  "status": false,
+                  "message": "Capability wallet.transfer.create not granted"
                 }
               }
             }
@@ -3546,21 +3151,9 @@
                 "schema": {
                   "type": "object"
                 },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.transfer.read not granted"
-                    }
-                  }
+                "example": {
+                  "status": false,
+                  "message": "Capability wallet.transfer.read not granted"
                 }
               }
             }
@@ -3590,7 +3183,7 @@
         ],
         "summary": "Get transaction by id",
         "operationId": "getTransaction",
-        "description": "Fetches a single transaction record. This is the **authoritative** view of a transfer's outcome: poll it after an async `202` (e.g. every 2-3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.transfer.read`.",
+        "description": "Fetches a single transaction record. This is the **authoritative** view of a transfer's outcome: poll it after an async `202` (e.g. every 2–3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.transfer.read`.",
         "parameters": [
           {
             "name": "id",
@@ -3676,21 +3269,9 @@
                 "schema": {
                   "type": "object"
                 },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.transfer.read not granted"
-                    }
-                  }
+                "example": {
+                  "status": false,
+                  "message": "Capability wallet.transfer.read not granted"
                 }
               }
             }
@@ -3790,21 +3371,9 @@
                 "schema": {
                   "type": "object"
                 },
-                "examples": {
-                  "403_Forbidden_test_token": {
-                    "summary": "403 Forbidden – test token",
-                    "value": {
-                      "status": false,
-                      "message": "Test tokens are not allowed, please use your live api key."
-                    }
-                  },
-                  "403_Forbidden_capability_not_granted": {
-                    "summary": "403 Forbidden – capability not granted",
-                    "value": {
-                      "status": false,
-                      "message": "Capability wallet.balance.read not granted"
-                    }
-                  }
+                "example": {
+                  "status": false,
+                  "message": "Capability wallet.balance.read not granted"
                 }
               }
             }
@@ -3945,20 +3514,6 @@
               }
             }
           },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                },
-                "example": {
-                  "status": false,
-                  "message": "Test tokens are not allowed, please use your live api key."
-                }
-              }
-            }
-          },
           "429": {
             "description": "Too many requests",
             "content": {
@@ -4070,7 +3625,7 @@
         ],
         "summary": "Create deposit account",
         "operationId": "createDepositAccount",
-        "description": "Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind`; do not assume a field exists across both rails.\n\n**FX rate lock**: every amount in the response is priced at a single NGN/USD rate, returned as `fxRate` (USD per 1 NGN). The rate is locked until `expiryAt`: the deposit settles at the quoted rate even if the market moves inside the deposit window.\n\n**Stablecoin peg**: a stablecoin quote is denominated in the token's peg currency (`pegCurrency`). USD-pegged tokens (USDC) quote the USD equivalent; **cNGN is 1:1 with the naira**, so its `amountExpected` *is* the naira amount and `amountExpectedNgn` carries the naira value to display to the payer.\n\n**Upgrades are prorated**: if the project already holds an active paid subscription to a different plan of the *same product*, the unused value of that subscription (`current plan price × fraction of the period remaining`) is credited against the new plan's price and only the difference is charged. All response amounts already reflect the credit. On settlement the old subscription is cancelled and its product access is replaced by the new plan's. Moving from a **free** plan works the same way with no credit (full price, free subscription and grant replaced). If the credit would cover the entire new price (a downgrade), the request is rejected. Renewals need no special field: send the same `planId` again and the existing subscription is renewed.",
+        "description": "Creates a one-time deposit account that funds a wallet top-up or a subscription, depending on `purpose`.\n\nYou get one account per active settlement rail, so the response may hold both a `FIAT` bank account and a `STABLECOIN` deposit wallet. Pass `providerType` to request a single rail. A free ($0) plan activates immediately and returns an empty `data` array.\n\n`data` is **always an array**. Branch on each account's `kind`: a `FIAT` account has bank fields only, and a `STABLECOIN` account has on-chain fields only.\n\nAmounts are priced at the returned `fxRate`, which is locked until `expiryAt`. If the project already has an active paid plan for the same product, the request is treated as an upgrade and prorated.\n\nSee [Fund and subscribe](/guides/fund-and-subscribe) for the full flow, including how to display each rail to a payer.",
         "parameters": [
           {
             "name": "providerType",
@@ -4742,9 +4297,21 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Burn Token",
+        "summary": "Burn token",
         "operationId": "burnToken",
         "description": "Burns units of a token from a holder address.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4818,9 +4385,21 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Create Token",
+        "summary": "Create token",
         "operationId": "createToken",
         "description": "Issues a new tokenized asset and deploys it on the target chain. For a `YIELD_BEARING` token, supply `yieldParams`. Returns immediately with a `PENDING` token plus a deployment `operationRef` and `txHash`.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4979,7 +4558,7 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "List Tokens",
+        "summary": "List tokens",
         "operationId": "listTokens",
         "description": "Returns a paginated list of tokens for the calling project.",
         "parameters": [
@@ -5070,9 +4649,21 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Mint Token",
+        "summary": "Mint token",
         "operationId": "mintToken",
         "description": "Mints new units of a token to a recipient address.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5146,9 +4737,21 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Transfer Token",
+        "summary": "Transfer token",
         "operationId": "transferToken",
         "description": "Transfers token units between holder addresses.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5228,9 +4831,21 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Register Wallet",
+        "summary": "Register wallet",
         "operationId": "registerTokenWallet",
         "description": "Registers (whitelists) a wallet address so it can hold a given token.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5293,7 +4908,7 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Get Token",
+        "summary": "Get token",
         "operationId": "getToken",
         "description": "Fetches a single token by id, including its per-chain deployment details.",
         "parameters": [
@@ -5354,7 +4969,7 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Token Holders",
+        "summary": "Token holders",
         "operationId": "getTokenHolders",
         "description": "Returns the paginated list of holder wallet addresses and balances for a token on a chain.",
         "parameters": [
@@ -5417,7 +5032,7 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Get Transaction",
+        "summary": "Get transaction",
         "operationId": "getTokenTransaction",
         "description": "Fetches a single token transaction by its reference.",
         "parameters": [
@@ -5473,7 +5088,7 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "List Transactions",
+        "summary": "List transactions",
         "operationId": "listTokenTransactions",
         "description": "Returns token transactions, optionally filtered by token.",
         "parameters": [
@@ -5525,7 +5140,7 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Update Yield",
+        "summary": "Update yield",
         "operationId": "updateTokenYield",
         "description": "Updates the annual yield rate for a yield-bearing token.",
         "requestBody": {
@@ -5588,9 +5203,21 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Distribute Yield",
+        "summary": "Distribute yield",
         "operationId": "distributeYield",
         "description": "Funds and distributes a yield payout to holders. Unclaimed funds may be reclaimed after `reclaimAfter`.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5662,9 +5289,21 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Pay Coupon",
+        "summary": "Pay coupon",
         "operationId": "payCoupon",
         "description": "Pays the scheduled coupon for a yield-bearing token. Set `pushYield` to push funds to investors rather than letting them claim.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5735,9 +5374,21 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Claim Yield",
+        "summary": "Claim yield",
         "operationId": "claimYield",
         "description": "Claims an investor's yield for a given distribution snapshot.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5804,9 +5455,21 @@
         "tags": [
           "Tokenization"
         ],
-        "summary": "Redeem Principal",
+        "summary": "Redeem principal",
         "operationId": "redeemPrincipal",
         "description": "Redeems principal to holders at maturity. Set `pushYield` to push funds to investors rather than letting them claim.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "0c1d2e3f-4a5b-6c7d-8e9f-001122334455",
+            "description": "Unique client-generated key (use a UUID) that makes this request safe to retry. A retry sent with the same key returns the original result instead of submitting again. See [Idempotency](/getting-started/conventions#idempotency)."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {

@@ -1,28 +1,23 @@
 ---
 title: Overview
-description: "Plans, their quotas and credit rates, and your project's subscriptions."
+description: "Available plans, their limits, and your project's subscriptions."
 ---
 
-The **Subscriptions** API lists the plans available on the platform and the
-subscriptions your project holds. A subscription ties your project to a plan on a
-billing cycle.
+The **Subscriptions** API lists the available plans and the subscriptions your project holds.
 
 ## Lifecycle
 
-Subscriptions are read-only here: they are **created by paying**, through the
-[Payments](/api-reference/payments/create-deposit-account) API:
+This API is read-only. You create and change subscriptions by paying through
+[Create deposit account](/api-reference/payments/create-deposit-account):
 
-- **Subscribe**: [create a deposit account](/api-reference/payments/create-deposit-account)
-  for the plan and pay it. Settlement creates the subscription `ACTIVE` for one
-  billing period and grants the plan's product access. Free ($0) plans activate
-  immediately, no payment needed.
-- **Renew**: pay for the same `planId` again; the existing subscription's period
-  is extended. Subscriptions past `endDate` become `EXPIRED` (after a short grace
-  window).
-- **Upgrade**: pay for a different plan of the same product while this one is
-  active. The charge is prorated for your unused time, the new subscription starts
-  fresh, and the old one moves to `CANCELLED`. See
-  [Fund and subscribe](/guides/fund-and-subscribe#4-renewals-and-upgrades).
+- **Subscribe**: pay for a plan. The subscription becomes `ACTIVE` when the payment settles.
+  Free plans activate immediately.
+- **Renew**: pay for the same `planId` again. The period is extended. If you don't renew, the
+  subscription becomes `EXPIRED` after `endDate` and a short grace window.
+- **Upgrade**: pay for a different plan of the same product. The charge is prorated, and the
+  old subscription becomes `CANCELLED`.
+
+[Fund and subscribe](/guides/fund-and-subscribe) covers each case with examples.
 
 ## The plan object
 

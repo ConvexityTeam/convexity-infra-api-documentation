@@ -20,7 +20,7 @@ const OUT = path.join(__dirname, '..', 'openapi.json');
 // the hosted "Try it" needs a public URL. Listing several renders a server dropdown —
 // the first is the default. Swap the public entry for your staging/tunnel URL as needed.
 const SERVERS = [
-  { url: 'https://dev.api.withconvexity.com', description: 'Development' },
+  { url: 'https://api.convexity.tools', description: 'Production' },
 ];
 
 // Inbound provider callbacks — these are delivered TO your backend by KoraPay and the
@@ -32,6 +32,10 @@ const SKIP = new Set([
   'GET /v1/indexer/logs',
   'GET /v1/indexer/logs/{id}',
   'POST /v1/indexer/logs/resend',
+  // Live routes left out of the public reference on purpose.
+  'GET /v1/wallet/hd/count',
+  'GET /v1/wallet/hd/enabled',
+  'POST /v1/wallet/hd/deactivate/{walletId}',
 ]);
 
 // Testing against an ngrok free tunnel: flip this to true to inject a
@@ -103,19 +107,19 @@ const OVERRIDES = {
     tag: 'Projects',
     operationId: 'regenerateApiKeys',
     summary: 'Regenerate API keys',
-    description: 'Generates a fresh API key pair for the calling project and immediately invalidates the old one. For security the new key is **not** returned in the response — it is emailed to the business\'s registered address. Requires a token carrying project + business context.',
+    description: 'Replaces the calling project\'s secret API key (`sk_...`) and emails the new one to the business\'s registered address. The key is **never** returned in the response. The old key stops working within 30 seconds: see [Regenerating API keys](/api-reference/projects/overview#regenerating-api-keys).',
   },
   'GET /v1/projects/ip-whitelist': {
     tag: 'Projects',
     operationId: 'listIpWhitelist',
     summary: 'List IP whitelist',
-    description: 'Returns the IP addresses allowed to call the project with its API key. Call with a project API key.',
+    description: 'Returns the IP addresses allowed to exchange the project\'s API key for a token.',
   },
   'POST /v1/projects/ip-whitelist': {
     tag: 'Projects',
     operationId: 'addIpToWhitelist',
     summary: 'Add IP to whitelist',
-    description: 'Adds an IP address to the project allowlist. Once any address is whitelisted, requests from other addresses are rejected.',
+    description: 'Adds an IP address to the project\'s whitelist. Once the whitelist has an entry, token requests from any other address are rejected with `403`.',
     requestBody: {
       schema: {
         type: 'object',
@@ -131,7 +135,7 @@ const OVERRIDES = {
     tag: 'Projects',
     operationId: 'removeIpFromWhitelist',
     summary: 'Remove IP from whitelist',
-    description: 'Removes an IP address from the project allowlist by its entry id. Returns `404` if the entry does not exist.',
+    description: 'Removes an IP address from the project\'s whitelist by its entry id. Returns `404` if the entry does not exist.',
     params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Whitelist entry id.' }],
   },
 
@@ -162,7 +166,7 @@ const OVERRIDES = {
     operationId: 'createDepositAccount',
     summary: 'Create deposit account',
     description:
-      'Mints a one-time deposit account to fund a wallet top-up or a subscription, depending on `purpose`. The request body is a discriminated union on `purpose`. By default an account is minted for **every** active settlement rail (you may get one FIAT bank account *and* one STABLECOIN deposit wallet back); pass `providerType` to pin a single rail. A free ($0) plan is activated immediately and returns an empty `data` array (no account needed).\n\n`data` is **always an array** of account objects, each a discriminated union on `kind`: a `FIAT` account carries bank keys only, a `STABLECOIN` account carries on-chain keys only. Branch on `kind` — do not assume a field exists across both rails.\n\n**FX rate lock** — every amount in the response is priced at a single NGN/USD rate, returned as `fxRate` (USD per 1 NGN). The rate is locked until `expiryAt`: the deposit settles at the quoted rate even if the market moves inside the deposit window.\n\n**Stablecoin peg** — a stablecoin quote is denominated in the token\'s peg currency (`pegCurrency`). USD-pegged tokens (USDC) quote the USD equivalent; **cNGN is 1:1 with the naira**, so its `amountExpected` *is* the naira amount and `amountExpectedNgn` carries the naira value to display to the payer.\n\n**Upgrades are prorated** — if the project already holds an active paid subscription to a different plan of the *same product*, the unused value of that subscription (`current plan price × fraction of the period remaining`) is credited against the new plan\'s price and only the difference is charged. All response amounts already reflect the credit. On settlement the old subscription is cancelled and its product access is replaced by the new plan\'s. Moving from a **free** plan works the same way with no credit (full price, free subscription and grant replaced). If the credit would cover the entire new price (a downgrade), the request is rejected. Renewals need no special field: send the same `planId` again and the existing subscription is renewed.',
+      'Creates a one-time deposit account that funds a wallet top-up or a subscription, depending on `purpose`.\n\nYou get one account per active settlement rail, so the response may hold both a `FIAT` bank account and a `STABLECOIN` deposit wallet. Pass `providerType` to request a single rail. A free ($0) plan activates immediately and returns an empty `data` array.\n\n`data` is **always an array**. Branch on each account\'s `kind`: a `FIAT` account has bank fields only, and a `STABLECOIN` account has on-chain fields only.\n\nAmounts are priced at the returned `fxRate`, which is locked until `expiryAt`. If the project already has an active paid plan for the same product, the request is treated as an upgrade and prorated.\n\nSee [Fund and subscribe](/guides/fund-and-subscribe) for the full flow, including how to display each rail to a payer.',
     params: [
       { name: 'providerType', in: 'query', schema: { type: 'string', enum: ['FIAT', 'STABLECOIN'] }, description: 'Restrict settlement to one rail. Omit to mint an account for every active provider.' },
     ],
@@ -173,7 +177,7 @@ const OVERRIDES = {
         properties: {
           purpose: { type: 'string', enum: ['WALLET_TOPUP', 'SUBSCRIPTION'], description: 'Settlement target for the funded account.' },
           amount: { type: 'number', description: 'Wallet top-up: positive amount in USD major units (e.g. `15` = $15). The account is bound to this exact amount.' },
-          planId: { type: 'integer', description: 'Subscription: positive plan id to subscribe to. Renewals and upgrades are resolved server-side from this — no subscription id is sent.' },
+          planId: { type: 'integer', description: 'Subscription: positive plan id to subscribe to. Renewals and upgrades are resolved server-side from this; no subscription id is sent.' },
           billingCycle: { type: 'string', enum: ['MONTHLY', 'YEARLY'], description: 'Subscription: **required**. Sizes the paid period.' },
           description: { type: 'string', description: 'Free-text note (max 500 chars).' },
         },
@@ -181,7 +185,7 @@ const OVERRIDES = {
     },
     setResponses: {
       200: {
-        description: 'OK — one account per active provider (empty for a free plan).',
+        description: 'OK: one account per active provider (empty for a free plan).',
         schema: {
           type: 'object',
           properties: {
@@ -205,8 +209,8 @@ const OVERRIDES = {
                       bankCode: { type: 'string', description: 'Bank code.' },
                       reference: { type: 'string', description: 'Reference tying the funding to this account.' },
                       amountExpected: { type: 'number', description: 'Amount to pay, in NGN.' },
-                      fxRate: { type: 'number', description: 'NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`; settlement uses this rate.' },
-                      expiryAt: { type: 'string', format: 'date-time', description: 'ISO 8601 expiry — pay before this time (~1h).' },
+                      fxRate: { type: 'number', description: 'NGN/USD rate (USD per 1 NGN) the quote was priced at, locked until `expiryAt`; settlement uses this rate.' },
+                      expiryAt: { type: 'string', format: 'date-time', description: 'ISO 8601 expiry. Pay before this time (~1h).' },
                     },
                   },
                   {
@@ -226,8 +230,8 @@ const OVERRIDES = {
                       reference: { type: 'string', description: 'Reference tying the funding to this wallet.' },
                       amountExpected: { type: 'number', description: 'Amount to send, in token major units (e.g. `15` = 15 USDC). Denominated in the token\'s peg currency.' },
                       amountExpectedNgn: { type: 'number', description: 'Naira value to display to the payer. Present only for naira-pegged tokens (cNGN), where it equals `amountExpected`.' },
-                      fxRate: { type: 'number', description: 'NGN/USD rate (USD per 1 NGN) the quote was priced at — locked until `expiryAt`; settlement uses this rate.' },
-                      expiryAt: { type: 'string', format: 'date-time', description: 'ISO 8601 expiry — send before this time (~30m).' },
+                      fxRate: { type: 'number', description: 'NGN/USD rate (USD per 1 NGN) the quote was priced at, locked until `expiryAt`; settlement uses this rate.' },
+                      expiryAt: { type: 'string', format: 'date-time', description: 'ISO 8601 expiry. Send before this time (~30m).' },
                     },
                   },
                 ],
@@ -238,19 +242,19 @@ const OVERRIDES = {
         },
         examples: {
           fiat: {
-            summary: 'FIAT — bank transfer',
+            summary: 'FIAT: bank transfer',
             value: { status: true, message: 'Virtual account created successfully', data: [{ kind: 'FIAT', accountNumber: '0123456789', accountName: 'Acme Ltd / Konga', bankName: 'Providus Bank', bankCode: '001', reference: 'ref-1', amountExpected: 7500, fxRate: 0.000665, expiryAt: '2026-07-03T12:00:00.000Z' }] },
           },
           stablecoin: {
-            summary: 'STABLECOIN — USD-pegged (USDC)',
+            summary: 'STABLECOIN: USD-pegged (USDC)',
             value: { status: true, message: 'Deposit wallet created successfully', data: [{ kind: 'STABLECOIN', walletAddress: '0x9aE4f2b1c3D5e6F7089a1B2c3D4e5F60718293aA', token: 'USDC', pegCurrency: 'USD', contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', network: 'EVM', blockchainNetwork: 'Base', chainId: 8453, reference: 'ref-2', amountExpected: 15, fxRate: 0.000665, expiryAt: '2026-07-03T11:30:00.000Z' }] },
           },
           stablecoinCngn: {
-            summary: 'STABLECOIN — naira-pegged (cNGN)',
+            summary: 'STABLECOIN: naira-pegged (cNGN)',
             value: { status: true, message: 'Deposit wallet created successfully', data: [{ kind: 'STABLECOIN', walletAddress: '0xEf6943Cc49A77EE4008e4228A96ca64d9D04a01D', token: 'cNGN', pegCurrency: 'NGN', contractAddress: '0xe2387F04d3858e7Cb64Ef5Ed6617f9B2fcEEAfa2', network: 'EVM', blockchainNetwork: 'Base', chainId: 8453, reference: 'ref-3', amountExpected: 22556.39, amountExpectedNgn: 22556.39, fxRate: 0.000665, expiryAt: '2026-07-03T11:30:00.000Z' }] },
           },
           freePlan: {
-            summary: 'Free plan — activated, no account',
+            summary: 'Free plan: activated, no account',
             value: { status: true, message: 'Subscription created successfully', data: [] },
           },
         },
@@ -288,7 +292,7 @@ const OVERRIDES = {
     tag: 'Subscriptions',
     operationId: 'listPlansByProduct',
     summary: 'List plans by product',
-    description: 'Returns the active plans for a single product. Public — no authentication required.',
+    description: 'Returns the active plans for a single product. Public: no authentication required.',
     security: [{}],
     params: [
       { name: 'productId', in: 'path', required: true, schema: { type: 'integer' }, description: 'Positive product id to list plans for.' },
@@ -318,7 +322,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'generateWallets',
     summary: 'Generate wallets',
-    description: 'Derives one or more new addresses on the business HD tree. Each key is generated inside the HSM and never leaves it unencrypted; the response contains addresses only (see [Key custody](/api-reference/wallet/overview#key-custody)). Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
+    description: 'Derives one or more new addresses on the business HD tree. Each key is generated inside the HSM and never leaves it unencrypted; the response contains addresses only (see [Key custody](/api-reference/wallet/overview#key-custody)). Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
@@ -343,19 +347,6 @@ const OVERRIDES = {
       { name: 'offset', in: 'query', schema: { type: 'integer', default: 0 }, description: 'Offset for pagination.' },
     ],
   },
-  'GET /v1/wallet/hd/count': {
-    tag: 'Wallet',
-    operationId: 'getWalletCount',
-    summary: 'Get wallet count',
-    description: 'Returns the number of derived wallets, optionally filtered by chain. Requires `wallet.hd.read`.',
-    params: [{ name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Filter by chain.' }],
-  },
-  'GET /v1/wallet/hd/enabled': {
-    tag: 'Wallet',
-    operationId: 'getHdEnabled',
-    summary: 'Check HD enabled',
-    description: 'Reports whether HD wallets are enabled for the business. Requires `wallet.hd.read`.',
-  },
   'GET /v1/wallet/hd/address/{address}': {
     tag: 'Wallet',
     operationId: 'getWalletByAddress',
@@ -379,8 +370,8 @@ const OVERRIDES = {
   'POST /v1/wallet/hd/sign': {
     tag: 'Wallet',
     operationId: 'signTransaction',
-    summary: 'Sign transaction',
-    description: 'Signs (and, where applicable, sponsors and submits) a transaction from a derived wallet identified by `addressIndex`. **Asynchronous by default**, like transfers: sponsored signs are validated, recorded, and answered `202` with the `PENDING` transaction while the relay executes on-chain — poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open and answers `200` with the relay result (`txHash`, `gasUsed`, `feeWei`). Local-only signing (a non-EVM chain with `addressIndex` — nothing is broadcast) always answers `200` with the signed transaction. Requires the `wallet.hd.sign` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
+    summary: 'Sign and broadcast transaction',
+    description: 'Signs a transaction with one of your business wallets, pays the gas from a platform paymaster, and **broadcasts it on-chain**. Describe the call (`to`, `value`, `data`) and the API does the rest; the wallet needs no native token for gas.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open and get `200` with the broadcast result instead.\n\nRequires the `wallet.hd.sign` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
@@ -400,25 +391,38 @@ const OVERRIDES = {
               data: { type: 'string', description: 'Calldata (hex).' },
             },
           },
-          waitForCompletion: { type: 'boolean', description: 'Optional. `true` = legacy synchronous mode: hold the request open for the relay outcome (`200` with `txHash`) instead of `202` + poll. Defaults to `false`.' },
-          webhookUrl: { type: 'string', format: 'uri', maxLength: 2048, description: 'Optional. POST the final transaction here once execution settles (`wallet.sign.completed` / `wallet.sign.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried — see [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).' },
-          webhookSecret: { type: 'string', minLength: 16, maxLength: 256, description: 'Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature — verify deliveries with the value you sent. Held in memory only; never persisted or logged.' },
+          waitForCompletion: { type: 'boolean', description: 'Optional. `true` holds the request open for the relay outcome (`200` with `txHash`) instead of `202` + poll. Defaults to `false`.' },
+          webhookUrl: { type: 'string', format: 'uri', maxLength: 2048, description: 'Optional. POST the final transaction here once execution settles (`wallet.sign.completed` / `wallet.sign.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried. See [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).' },
+          webhookSecret: { type: 'string', minLength: 16, maxLength: 256, description: 'Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature: verify deliveries with the value you sent. Held in memory only; never persisted or logged.' },
         },
       },
       examples: {
         asyncWithWebhook: {
-          summary: 'Sponsored sign (async + webhook)',
+          summary: 'Asynchronous with webhook',
           value: { chainType: 'EVM', chainId: 8453, addressIndex: 12, transaction: { to: '0x2222222222222222222222222222222222222222', value: '0', data: '0xa9059cbb…' }, webhookUrl: 'https://example.com/hooks/wallet', webhookSecret: 'a-secret-you-generate-and-keep' },
         },
         waitForCompletion: {
-          summary: 'Legacy synchronous mode',
+          summary: 'Synchronous (wait for completion)',
           value: { chainType: 'EVM', chainId: 8453, addressIndex: 12, transaction: { to: '0x2222222222222222222222222222222222222222', value: '0', data: '0xa9059cbb…' }, waitForCompletion: true },
         },
       },
     },
     setResponses: {
+      200: {
+        description: 'OK: returned only with `waitForCompletion: true`, once the transaction has settled.',
+        example: {
+          status: true,
+          message: 'Transaction signed successfully',
+          data: {
+            signedTransaction: {
+              txHash: '0x5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060',
+              from: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+            },
+          },
+        },
+      },
       202: {
-        description: 'Accepted (default for sponsored signs) — the sign is recorded and relaying. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.',
+        description: 'Accepted (default): the transaction is recorded and is being broadcast. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.',
         example: {
           status: true,
           message: 'Sign accepted',
@@ -449,39 +453,32 @@ const OVERRIDES = {
       },
     },
   },
-  'POST /v1/wallet/hd/deactivate/{walletId}': {
-    tag: 'Wallet',
-    operationId: 'deactivateWallet',
-    summary: 'Deactivate wallet',
-    description: 'Deactivates a wallet so it is no longer used for new operations. Requires `wallet.hd.deactivate`.',
-    params: [{ name: 'walletId', in: 'path', required: true, schema: { type: 'string' }, description: 'Wallet id (UUID) to deactivate.' }],
-  },
   'POST /v1/wallet/transaction': {
     tag: 'Wallet',
     operationId: 'initiateTransfer',
     summary: 'Initiate transfer',
-    description: 'Submits a token (or native) transfer from a derived wallet. **Asynchronous by default**: the request is validated, recorded, and answered `202` with the `PENDING` transaction while the on-chain execution continues — poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass `webhookUrl` to be notified of the outcome (see [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery)). Pass `waitForCompletion: true` for the legacy synchronous mode, which holds the request open (typically 3–30s) and answers `201` (completed) or `422` (failed). On EVM testnets gas can be sponsored; on mainnet gas is debited from the business USD balance. Requires the `wallet.transfer.create` capability and an `Idempotency-Key` header — see [Idempotency](/getting-started/conventions#idempotency).',
+    description: 'Sends a token or native transfer from one of your business wallets.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open (typically 3 to 30 seconds) and get `201` (completed) or `422` (failed) instead.\n\nOn EVM testnets gas can be sponsored; on mainnet it is debited from your USD balance. Requires the `wallet.transfer.create` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
         required: ['fromAddress', 'toAddress', 'amount', 'chainType'],
         properties: {
-          fromAddress: { oneOf: [{ type: 'string' }, { type: 'integer' }], description: 'Sending wallet — either a complete wallet address (e.g. `0x71C7…976F`) or its HD `addressIndex` (e.g. `12`).' },
+          fromAddress: { type: ['string', 'integer'], description: 'Sending wallet: either a full address (e.g. `0x71C7…976F`) or its HD `addressIndex` (e.g. `12`).' },
           toAddress: { type: 'string', description: 'Recipient address.' },
-          amount: { type: 'string', description: "Amount in the token's smallest unit (e.g. `\"1000000\"`)." },
+          amount: { type: 'string', description: "Amount in the token's major unit, as a decimal string (e.g. `\"150.00\"` for 150 USDC)." },
           chainType: CHAIN_TYPE,
           chainId: { type: 'integer', description: 'Target chain id. Use `84532` (Base Sepolia) for sponsored testnet transfers. Required for EVM.' },
           tokenAddress: { type: 'string', description: 'ERC-20 token contract. Omit for a native transfer.' },
           cNGN: { type: 'boolean', description: 'Optional. Set to `true` to transfer cNGN. Defaults to `false`.' },
-          waitForCompletion: { type: 'boolean', description: 'Optional. `true` = legacy synchronous mode: hold the request open for the final outcome (`201`/`422`) instead of `202` + poll. Defaults to `false`.' },
-          webhookUrl: { type: 'string', format: 'uri', maxLength: 2048, description: 'Optional. POST the final transaction here once execution settles (`wallet.transfer.completed` / `wallet.transfer.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried — see [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).' },
-          webhookSecret: { type: 'string', minLength: 16, maxLength: 256, description: 'Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature — verify deliveries with the value you sent. Held in memory only; never persisted or logged.' },
+          waitForCompletion: { type: 'boolean', description: 'Optional. `true` holds the request open for the final outcome (`201`/`422`) instead of `202` + poll. Defaults to `false`.' },
+          webhookUrl: { type: 'string', format: 'uri', maxLength: 2048, description: 'Optional. POST the final transaction here once execution settles (`wallet.transfer.completed` / `wallet.transfer.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried. See [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).' },
+          webhookSecret: { type: 'string', minLength: 16, maxLength: 256, description: 'Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature: verify deliveries with the value you sent. Held in memory only; never persisted or logged.' },
         },
       },
       examples: {
         byAddressIndex: {
-          summary: 'From HD addressIndex (async + webhook)',
+          summary: 'From HD address index, with webhook',
           value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true, webhookUrl: 'https://example.com/hooks/wallet', webhookSecret: 'a-secret-you-generate-and-keep' },
         },
         byAddress: {
@@ -489,14 +486,14 @@ const OVERRIDES = {
           value: { fromAddress: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true },
         },
         waitForCompletion: {
-          summary: 'Legacy synchronous mode',
+          summary: 'Synchronous (wait for completion)',
           value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true, waitForCompletion: true },
         },
       },
     },
     setResponses: {
       202: {
-        description: 'Accepted (default) — the transfer is recorded and executing. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.',
+        description: 'Accepted (default): the transfer is recorded and executing. Poll `GET /v1/wallet/transaction/{transactionId}` until `status` is `COMPLETED` or `FAILED`, or receive the outcome at `webhookUrl`.',
         example: {
           status: true,
           message: 'Transfer accepted',
@@ -543,7 +540,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'getTransaction',
     summary: 'Get transaction by id',
-    description: 'Fetches a single transaction record. This is the **authoritative** view of a transfer\'s outcome — poll it after an async `202` (e.g. every 2–3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.transfer.read`.',
+    description: 'Fetches a single transaction record. This is the **authoritative** view of a transfer\'s outcome: poll it after an async `202` (e.g. every 2–3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.transfer.read`.',
     params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Transaction id (`data.id` from the initiate response).' }],
   },
   'GET /v1/wallet/balance': {
@@ -570,7 +567,7 @@ const OVERRIDES = {
     tag: 'Indexer',
     operationId: 'createSubscription',
     summary: 'Create subscription',
-    description: 'Creates a subscription that streams decoded events for a contract to your webhook. Requires the network\'s subscribe capability (e.g. `indexer.subscribe.evm`). The response includes `signingSecret` **only on creation** — store it securely.',
+    description: 'Creates a subscription that streams decoded events for a contract to your webhook. Requires the network\'s subscribe capability (e.g. `indexer.subscribe.evm`). The response includes `signingSecret` **only on creation**; store it securely.',
     requestBody: {
       schema: {
         type: 'object',
@@ -638,8 +635,9 @@ const OVERRIDES = {
   'POST /v1/tokens': {
     tag: 'Tokenization',
     operationId: 'createToken',
-    summary: 'Create Token',
+    summary: 'Create token',
     description: 'Issues a new tokenized asset and deploys it on the target chain. For a `YIELD_BEARING` token, supply `yieldParams`. Returns immediately with a `PENDING` token plus a deployment `operationRef` and `txHash`.',
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -677,7 +675,7 @@ const OVERRIDES = {
   'GET /v1/tokens': {
     tag: 'Tokenization',
     operationId: 'listTokens',
-    summary: 'List Tokens',
+    summary: 'List tokens',
     description: 'Returns a paginated list of tokens for the calling project.',
     params: [
       { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: 'Page number.' },
@@ -687,14 +685,14 @@ const OVERRIDES = {
   'GET /v1/tokens/{id}': {
     tag: 'Tokenization',
     operationId: 'getToken',
-    summary: 'Get Token',
+    summary: 'Get token',
     description: 'Fetches a single token by id, including its per-chain deployment details.',
     params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Token id.' }],
   },
   'GET /v1/tokens/holders': {
     tag: 'Tokenization',
     operationId: 'getTokenHolders',
-    summary: 'Token Holders',
+    summary: 'Token holders',
     description: 'Returns the paginated list of holder wallet addresses and balances for a token on a chain.',
     params: [
       { name: 'tokenId', in: 'query', required: true, schema: { type: 'string' }, description: 'Token id.' },
@@ -704,8 +702,9 @@ const OVERRIDES = {
   'POST /v1/tokens/mint': {
     tag: 'Tokenization',
     operationId: 'mintToken',
-    summary: 'Mint Token',
+    summary: 'Mint token',
     description: 'Mints new units of a token to a recipient address.',
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -723,8 +722,9 @@ const OVERRIDES = {
   'POST /v1/tokens/burn': {
     tag: 'Tokenization',
     operationId: 'burnToken',
-    summary: 'Burn Token',
+    summary: 'Burn token',
     description: 'Burns units of a token from a holder address.',
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -742,8 +742,9 @@ const OVERRIDES = {
   'POST /v1/tokens/transfer': {
     tag: 'Tokenization',
     operationId: 'transferToken',
-    summary: 'Transfer Token',
+    summary: 'Transfer token',
     description: 'Transfers token units between holder addresses.',
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -762,8 +763,9 @@ const OVERRIDES = {
   'POST /v1/tokens/register-wallet': {
     tag: 'Tokenization',
     operationId: 'registerTokenWallet',
-    summary: 'Register Wallet',
+    summary: 'Register wallet',
     description: 'Registers (whitelists) a wallet address so it can hold a given token.',
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -779,7 +781,7 @@ const OVERRIDES = {
   'GET /v1/tokens/transactions': {
     tag: 'Tokenization',
     operationId: 'listTokenTransactions',
-    summary: 'List Transactions',
+    summary: 'List transactions',
     description: 'Returns token transactions, optionally filtered by token.',
     params: [{ name: 'tokenId', in: 'query', schema: { type: 'string' }, description: 'Filter by token id.' }],
     addResponses: {
@@ -789,14 +791,14 @@ const OVERRIDES = {
   'GET /v1/tokens/transactions/{ref}': {
     tag: 'Tokenization',
     operationId: 'getTokenTransaction',
-    summary: 'Get Transaction',
+    summary: 'Get transaction',
     description: 'Fetches a single token transaction by its reference.',
     params: [{ name: 'ref', in: 'path', required: true, schema: { type: 'string' }, description: 'Transaction reference (`operationRef` or id).' }],
   },
   'PATCH /v1/tokens/yield': {
     tag: 'Tokenization',
     operationId: 'updateTokenYield',
-    summary: 'Update Yield',
+    summary: 'Update yield',
     description: 'Updates the annual yield rate for a yield-bearing token.',
     requestBody: {
       schema: {
@@ -813,8 +815,9 @@ const OVERRIDES = {
   'POST /v1/tokens/yield/distribute': {
     tag: 'Tokenization',
     operationId: 'distributeYield',
-    summary: 'Distribute Yield',
+    summary: 'Distribute yield',
     description: 'Funds and distributes a yield payout to holders. Unclaimed funds may be reclaimed after `reclaimAfter`.',
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -835,8 +838,9 @@ const OVERRIDES = {
   'POST /v1/tokens/yield/pay-coupon': {
     tag: 'Tokenization',
     operationId: 'payCoupon',
-    summary: 'Pay Coupon',
+    summary: 'Pay coupon',
     description: 'Pays the scheduled coupon for a yield-bearing token. Set `pushYield` to push funds to investors rather than letting them claim.',
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -857,8 +861,9 @@ const OVERRIDES = {
   'POST /v1/tokens/yield/claim': {
     tag: 'Tokenization',
     operationId: 'claimYield',
-    summary: 'Claim Yield',
+    summary: 'Claim yield',
     description: "Claims an investor's yield for a given distribution snapshot.",
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -878,8 +883,9 @@ const OVERRIDES = {
   'POST /v1/tokens/yield/redeem': {
     tag: 'Tokenization',
     operationId: 'redeemPrincipal',
-    summary: 'Redeem Principal',
+    summary: 'Redeem principal',
     description: 'Redeems principal to holders at maturity. Set `pushYield` to push funds to investors rather than letting them claim.',
+    params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
         type: 'object',
@@ -899,11 +905,11 @@ const OVERRIDES = {
 
 const TAGS = [
   { name: 'Auth-Edge', description: 'OAuth 2.0 token issuance. Exchange a project API key for a short-lived bearer token that authorizes every other Infra API call.' },
-  { name: 'Projects', description: 'Manage the calling project itself: rotate its API key pair and control which IP addresses may authenticate with it.' },
-  { name: 'Payments', description: 'List project and subscription payments, and mint virtual bank accounts (via KoraPay) for wallet top-ups and subscriptions.' },
+  { name: 'Projects', description: 'Manage the calling project itself: regenerate its secret API key and control which IP addresses may authenticate with it.' },
+  { name: 'Payments', description: 'List project and subscription payments, and create deposit accounts for wallet top-ups and subscriptions.' },
   { name: 'Products', description: 'Browse the products and capabilities available to your project. Each product maps to a plan and a set of capability keys.' },
   { name: 'Subscriptions', description: "List available plans and manage your project's subscriptions." },
-  { name: 'Wallet', description: 'HD wallet lifecycle, balances, transfers, transaction signing, and supported-chain discovery. Wallets are scoped to the business in your token — accessing another business\'s wallet returns `403`.\n\n**Capabilities** — each operation is gated on a capability granted by your plan; a missing one returns `403 — Missing required capability: <capability>`.\n\n| Capability | Grants |\n|---|---|\n| `wallet.hd.generate` | Generate wallets. |\n| `wallet.hd.read` | List and read wallets, counts, and HD status. |\n| `wallet.hd.sign` | Sign transactions. |\n| `wallet.hd.deactivate` | Deactivate a wallet. |\n| `wallet.transfer.create` | Initiate transfers. |\n| `wallet.transfer.read` | Read transaction history and records. |\n| `wallet.balance.read` | Read the USD balance. |' },
+  { name: 'Wallet', description: 'Create HD wallets, read balances, send transfers, and sign and broadcast transactions. Wallets belong to the business in your token: using another business\'s wallet returns `403`.' },
   { name: 'Indexer', description: 'Subscribe to decoded on-chain events, receive signed webhooks, and inspect or replay delivery logs. Every endpoint requires a token with project + business context and a per-operation capability.' },
   { name: 'Tokenization', description: 'Issue and manage tokenized real-world assets: create tokens, mint, burn, transfer, manage holders and registered wallets, and run yield operations (coupons, distributions, claims, and principal redemption).' },
 ];
@@ -1044,7 +1050,7 @@ for (const [key, sources] of groups) {
     if (list.length === 1) media.example = list[0].value;
     else {
       media.examples = {};
-      list.forEach((e, i) => { media.examples[sanitizeKey(e.name) || ('example_' + i)] = { summary: e.name, value: e.value }; });
+      list.forEach((e, i) => { media.examples[sanitizeKey(e.name) || ('example_' + i)] = { summary: String(e.name).replace(/ [—–] /, ': '), value: e.value }; });
     }
     responses[code] = { description: desc, content: { 'application/json': media } };
   }
@@ -1097,7 +1103,7 @@ const spec = {
     title: 'Convexity Infra API',
     version: '1.0.0',
     description:
-      'REST API reference for Convexity Infra — the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token minted by Auth-Edge.',
+      'REST API reference for Convexity Infra: the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token minted by Auth-Edge.',
     contact: { name: 'Convexity Infra', url: 'https://withconvexity.com', email: 'infra@withconvexity.com' },
   },
   servers: SERVERS,
@@ -1116,7 +1122,7 @@ const spec = {
 // published spec never ships a real API key or token. Examples are illustrative only.
 let out = JSON.stringify(spec, null, 2) + '\n';
 out = out
-  .replace(/sk_(live|test)_[A-Za-z0-9]+/g, 'sk_$1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+  .replace(/sk_(?:live_|test_)?[A-Za-z0-9]{16,}/g, 'sk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
   .replace(/eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, 'eyJhbGciOiJSUzI1NiIsImtpZCI6...');
 fs.writeFileSync(OUT, out);
 const opCount = Object.values(paths).reduce((a, m) => a + Object.keys(m).length, 0);

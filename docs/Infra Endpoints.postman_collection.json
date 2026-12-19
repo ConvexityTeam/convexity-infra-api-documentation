@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "17bd2056-a66a-4d91-b109-5de789319984",
     "name": "Infra Endpoints",
-    "description": "# Infra Endpoints\n\n## Overview\n\nThe **Infra Endpoints** collection provides a comprehensive reference for the Convexity platform's core infrastructure APIs. It covers the full spectrum of backend services required to build, operate, and monitor blockchain-enabled applications — from HD wallet management and on-chain transactions to fiat payment collection, event indexing, and subscription management.\n\nThis collection is organized into logical groups that mirror the platform's service architecture, making it easy to navigate and integrate individual capabilities independently or as part of a complete workflow.\n\n## Getting Started\n\n### Authentication\n\nAll endpoints require a valid OAuth 2.0 bearer token. Use the **Generate Token** endpoint in the **Auth-Edge** folder to obtain an access token:\n\n```\nPOST https://dev.api.withconvexity.com/v1/oauth/token\n\n ```\n\nStore the returned `access_token` in the `AUTH_TOKEN` environment variable. This token is automatically applied to all authenticated requests via the active environment.\n\n### Environment Variables\n\nThis collection uses the **TokenizationDev** environment. Ensure the following variables are configured before making requests:\n\n| Variable | Description |\n| --- | --- |\n| `BASE_URL` | The base URL for the API (e.g., `https://dev.api.withconvexity.com`) |\n| `AUTH_TOKEN` | Bearer token obtained from the Generate Token endpoint |\n| `apiPrefix` | API prefix for indexer endpoints |\n| `subscriptionId` | ID of a subscription for subscription-scoped requests |\n| `logId` | ID of a delivery log entry for log-scoped requests |\n| `productId` | ID of a product for product-scoped requests |\n\n## Collection Structure\n\n### Infra\n\nCore infrastructure grouping containing authentication and wallet infrastructure sub-groups.\n\n- **Auth-Edge** — OAuth 2.0 token generation for platform authentication.\n    \n- **Wallet Infra** — HD wallet lifecycle management, balance queries, transaction operations, and chain discovery.\n    - **Balance** — Query wallet asset balances.\n        \n    - **HD Wallet** — Generate, list, look up, sign with, and deactivate HD wallets.\n        \n    - **Transactions / Transfers** — Initiate and track on-chain transfers; retrieve transaction history.\n        \n    - **Chains** — Discover supported blockchain networks and chain types.\n        \n\n### Payment\n\nFiat payment collection and reconciliation services.\n\n- **Virtual Accounts** — Provision virtual bank accounts for wallet top-ups and subscription billing.\n    \n- **Payments** — List and query project payment records.\n    \n\n### Indexer Infra\n\nOn-chain event monitoring and webhook delivery infrastructure.\n\n- **Event Catalog** — Browse available on-chain event types by blockchain family.\n    \n- **Project Logs** — Inspect and resend webhook delivery log entries.\n    \n- **Subscriptions (Indexer)** — Create and manage indexer subscriptions for real-time event notifications.\n    \n\n### Products\n\nPlatform product and subscription management.\n\n- **Products** — Browse the product catalog and retrieve product details.\n    \n- **Subscriptions (Products)** — Manage project subscriptions to platform products and plans.\n    \n\n## Notes\n\n- All monetary amounts are represented as strings to preserve decimal precision.\n    \n- Testnet and mainnet environments are distinguished by the `network` field in transaction requests.\n    \n- Gas-sponsored transfers are available on testnet for development and testing purposes.\n    \n- Webhook signing secrets are returned only once at subscription creation or secret rotation — store them securely.\n    \n- Use the Event Catalog endpoint to discover supported event types before creating indexer subscriptions.",
+    "description": "# Infra Endpoints\n\n## Overview\n\nThe **Infra Endpoints** collection provides a comprehensive reference for the Convexity platform's core infrastructure APIs. It covers the full spectrum of backend services required to build, operate, and monitor blockchain-enabled applications — from HD wallet management and on-chain transactions to fiat payment collection, event indexing, and subscription management.\n\nThis collection is organized into logical groups that mirror the platform's service architecture, making it easy to navigate and integrate individual capabilities independently or as part of a complete workflow.\n\n## Getting Started\n\n### Authentication\n\nAll endpoints require a valid OAuth 2.0 bearer token. Use the **Generate Token** endpoint in the **Auth-Edge** folder to obtain an access token:\n\n```\nPOST https://api.convexity.tools/v1/oauth/token\n\n ```\n\nStore the returned `access_token` in the `AUTH_TOKEN` environment variable. This token is automatically applied to all authenticated requests via the active environment.\n\n### Environment Variables\n\nThis collection uses the **TokenizationDev** environment. Ensure the following variables are configured before making requests:\n\n| Variable | Description |\n| --- | --- |\n| `BASE_URL` | The base URL for the API (e.g., `https://api.convexity.tools`) |\n| `AUTH_TOKEN` | Bearer token obtained from the Generate Token endpoint |\n| `apiPrefix` | API prefix for indexer endpoints |\n| `subscriptionId` | ID of a subscription for subscription-scoped requests |\n| `logId` | ID of a delivery log entry for log-scoped requests |\n| `productId` | ID of a product for product-scoped requests |\n\n## Collection Structure\n\n### Infra\n\nCore infrastructure grouping containing authentication and wallet infrastructure sub-groups.\n\n- **Auth-Edge** — OAuth 2.0 token generation for platform authentication.\n    \n- **Wallet Infra** — HD wallet lifecycle management, balance queries, transaction operations, and chain discovery.\n    - **Balance** — Query wallet asset balances.\n        \n    - **HD Wallet** — Generate, list, look up, sign with, and deactivate HD wallets.\n        \n    - **Transactions / Transfers** — Initiate and track on-chain transfers; retrieve transaction history.\n        \n    - **Chains** — Discover supported blockchain networks and chain types.\n        \n\n### Payment\n\nFiat payment collection and reconciliation services.\n\n- **Virtual Accounts** — Provision virtual bank accounts for wallet top-ups and subscription billing.\n    \n- **Payments** — List and query project payment records.\n    \n\n### Indexer Infra\n\nOn-chain event monitoring and webhook delivery infrastructure.\n\n- **Event Catalog** — Browse available on-chain event types by blockchain family.\n    \n- **Project Logs** — Inspect and resend webhook delivery log entries.\n    \n- **Subscriptions (Indexer)** — Create and manage indexer subscriptions for real-time event notifications.\n    \n\n### Products\n\nPlatform product and subscription management.\n\n- **Products** — Browse the product catalog and retrieve product details.\n    \n- **Subscriptions (Products)** — Manage project subscriptions to platform products and plans.\n    \n\n## Notes\n\n- All monetary amounts are represented as strings to preserve decimal precision.\n    \n- Testnet and mainnet environments are distinguished by the `network` field in transaction requests.\n    \n- Gas-sponsored transfers are available on testnet for development and testing purposes.\n    \n- Webhook signing secrets are returned only once at subscription creation or secret rotation — store them securely.\n    \n- Use the Event Catalog endpoint to discover supported event types before creating indexer subscriptions.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "11924234"
   },
@@ -18,7 +18,7 @@
               "bearer": [
                 {
                   "key": "token",
-                  "value": "sk_live_<your_secret_key>",
+                  "value": "sk_<your_secret_key>",
                   "type": "string"
                 }
               ]
@@ -27,7 +27,7 @@
             "header": [],
             "body": {
               "mode": "raw",
-              "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_live_<your_secret_key>\"\r\n    // \"scope\": \"wallet.hd.generate\"\r\n}\r\n\r\n\r\n",
+              "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_<your_secret_key>\"\r\n    // \"scope\": \"wallet.hd.generate\"\r\n}\r\n\r\n\r\n",
               "options": {
                 "raw": {
                   "language": "json"
@@ -35,13 +35,12 @@
               }
             },
             "url": {
-              "raw": "https://dev.api.withconvexity.com/v1/oauth/token",
+              "raw": "https://api.convexity.tools/v1/oauth/token",
               "protocol": "https",
               "host": [
-                "dev",
                 "api",
-                "withconvexity",
-                "com"
+                "convexity",
+                "tools"
               ],
               "path": [
                 "v1",
@@ -49,7 +48,7 @@
                 "token"
               ]
             },
-            "description": "## Overview\nAuthenticates a client application and generates an OAuth 2.0 access token using the client credentials grant flow.\n\n## Request\n\n**Method:** `POST`\n**Endpoint:** `https://dev.api.withconvexity.com/v1/oauth/token`\n\n### Request Body\nProvide the OAuth 2.0 client credentials. Expected fields typically include:\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| grant_type | string | Yes | Must be `client_credentials`. |\n| client_id | string | Yes | The client ID issued to the application. |\n| client_secret | string | Yes | The client secret issued to the application. |\n\n## Response\nReturns an access token object including the `access_token`, `token_type`, and `expires_in` values.\n\n## Notes\n- This endpoint uses a hardcoded development base URL (`dev.api.withconvexity.com`) and is intended for development/testing environments.\n- Store the returned `access_token` in the `AUTH_TOKEN` environment variable for use in subsequent authenticated requests.\n- Tokens are time-limited; re-authenticate when the token expires."
+            "description": "## Overview\nAuthenticates a client application and generates an OAuth 2.0 access token using the client credentials grant flow.\n\n## Request\n\n**Method:** `POST`\n**Endpoint:** `https://api.convexity.tools/v1/oauth/token`\n\n### Request Body\nProvide the OAuth 2.0 client credentials. Expected fields typically include:\n\n| Field | Type | Required | Description |\n|-------|------|----------|-------------|\n| grant_type | string | Yes | Must be `client_credentials`. |\n| client_id | string | Yes | The client ID issued to the application. |\n| client_secret | string | Yes | The client secret issued to the application. |\n\n## Response\nReturns an access token object including the `access_token`, `token_type`, and `expires_in` values.\n\n## Notes\n- Store the returned `access_token` in the `AUTH_TOKEN` environment variable for use in subsequent authenticated requests.\n- Tokens are time-limited; re-authenticate when the token expires."
           },
           "response": [
             {
@@ -59,7 +58,7 @@
                 "header": [],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_live_<your_secret_key>\"\r\n}",
+                  "raw": "{\r\n    \"grant_type\": \"client_credentials\",\r\n    \"client_secret\": \"sk_<your_secret_key>\"\r\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -306,35 +305,6 @@
                   ],
                   "cookie": [],
                   "body": "{\n  \"status\": false,\n  \"message\": \"Authorization token is missing or malformed.\"\n}"
-                },
-                {
-                  "name": "403 — Test token rejected",
-                  "originalRequest": {
-                    "method": "GET",
-                    "header": [],
-                    "url": {
-                      "raw": "{{baseUrl}}/v1/payments/",
-                      "host": [
-                        "{{baseUrl}}"
-                      ],
-                      "path": [
-                        "v1",
-                        "payments",
-                        ""
-                      ]
-                    }
-                  },
-                  "status": "Forbidden",
-                  "code": 403,
-                  "_postman_previewlanguage": "json",
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
                 }
               ]
             },
@@ -783,53 +753,6 @@
               ],
               "cookie": [],
               "body": "{\n    \"status\": false,\n    \"message\": \"Authorization token is missing or malformed.\"\n}"
-            },
-            {
-              "name": "403 — Test token rejected",
-              "originalRequest": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Authorization",
-                    "value": "Bearer {{accessToken}}"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/v1/products?page=1&limit=20",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "products"
-                  ],
-                  "query": [
-                    {
-                      "key": "page",
-                      "value": "1"
-                    },
-                    {
-                      "key": "limit",
-                      "value": "20"
-                    }
-                  ]
-                }
-              },
-              "status": "Forbidden",
-              "code": 403,
-              "_postman_previewlanguage": "json",
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json; charset=utf-8"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n    \"status\": false,\n    \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
             },
             {
               "name": "429 — Too many requests",
@@ -1332,49 +1255,6 @@
               ],
               "cookie": [],
               "body": "{\n  \"status\": false,\n  \"message\": \"Token is missing project or business context\"\n}"
-            },
-            {
-              "name": "403 — Test token rejected",
-              "originalRequest": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{baseUrl}}/v1/subscriptions?page=1&pageSize=20",
-                  "host": [
-                    "{{baseUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "subscriptions"
-                  ],
-                  "query": [
-                    {
-                      "key": "page",
-                      "value": "1"
-                    },
-                    {
-                      "key": "pageSize",
-                      "value": "20"
-                    }
-                  ]
-                }
-              },
-              "status": "Forbidden",
-              "code": 403,
-              "_postman_previewlanguage": "json",
-              "header": [
-                {
-                  "key": "Content-Type",
-                  "value": "application/json; charset=utf-8"
-                }
-              ],
-              "cookie": [],
-              "body": "{\n  \"status\": false,\n  \"message\": \"Test tokens are not allowed, please use your live api key.\"\n}"
             },
             {
               "name": "429 — Too many requests",

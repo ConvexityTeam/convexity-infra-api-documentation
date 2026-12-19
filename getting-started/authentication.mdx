@@ -4,51 +4,34 @@ description: "Exchange a project API key for an OAuth 2.0 bearer token and autho
 icon: key
 ---
 
-Every Infra API endpoint (except token issuance itself) is protected by an OAuth 2.0
-**bearer token**. You obtain a token by presenting your project **API key** to
-Auth-Edge using the `client_credentials` grant, then send the returned
-`access_token` on each subsequent request.
+You don't send your API key to most endpoints. You exchange it for a short-lived **bearer
+token**, then send that token on every request.
 
 ## Getting an API key
 
-Convexity Infra is a backend service with no self-service signup: API keys are issued
-by the Convexity team. Email
-[infra@withconvexity.com](mailto:infra@withconvexity.com) with your business details
-to register. You'll receive a **test** key to integrate against and a **live** key
-(`sk_live_...`) for production traffic.
+There's no self-service signup. Email
+[infra@withconvexity.com](mailto:infra@withconvexity.com) with your business details, and
+you'll receive one secret API key (`sk_...`). The same key is used for every request; there
+are no separate test and live keys.
 
-<Note>
-  Treat API keys like passwords: never embed them in client-side code or commit them to
-  source control. If a key is exposed, email
-  [infra@withconvexity.com](mailto:infra@withconvexity.com) to request a rotation
-  immediately.
-</Note>
+<Warning>
+  Treat your API key like a password. Never put it in client-side code or commit it to
+  source control. If it's exposed,
+  [regenerate it](/api-reference/projects/regenerate-api-keys) right away.
+</Warning>
 
-<Steps>
-  <Step title="Present your API key">
-    Call `POST /v1/oauth/token` with `grant_type=client_credentials` and your API key.
-  </Step>
-  <Step title="Receive a short-lived token">
-    Auth-Edge returns an `access_token` (a signed JWT) and its `expires_in` lifetime.
-  </Step>
-  <Step title="Authorize requests">
-    Send `Authorization: Bearer <access_token>` on every API call until the token expires,
-    then mint a new one.
-  </Step>
-</Steps>
-
-## Obtaining a token
+## Getting a token
 
 `POST /v1/oauth/token`
 
-No `Authorization` header is required. Send your API key as `client_secret` in the JSON body:
+Send your API key as `client_secret` in the JSON body. No `Authorization` header is needed.
 
 ```bash
-curl -X POST https://dev.api.withconvexity.com/v1/oauth/token \
+curl -X POST https://api.convexity.tools/v1/oauth/token \
   -H "Content-Type: application/json" \
   -d '{
     "grant_type": "client_credentials",
-    "client_secret": "sk_live_<your_secret_key>"
+    "client_secret": "sk_<your_secret_key>"
   }'
 ```
 
@@ -58,7 +41,7 @@ curl -X POST https://dev.api.withconvexity.com/v1/oauth/token \
 |-------|------|----------|-------------|
 | `grant_type` | `string` | Yes | Must be `client_credentials`. |
 | `client_secret` | `string` | Yes | Your API key. |
-| `scope` | `string` | No | Space-separated scopes to narrow the token (RFC 6749 §3.3), up to 500 chars. Omit for a full-access token. |
+| `scope` | `string` | No | Space-separated scopes that narrow the token, up to 500 characters. Omit for full access. |
 
 ### Response: `200 OK`
 
@@ -75,31 +58,28 @@ curl -X POST https://dev.api.withconvexity.com/v1/oauth/token \
 |-------|------|-------------|
 | `access_token` | `string` | Signed JWT to send as a bearer token. |
 | `token_type` | `string` | Always `Bearer`. |
-| `expires_in` | `number` | Token lifetime in seconds (e.g. `600` = 10 minutes). |
-| `scope` | `string` | Granted scope. Omitted for unscoped, full-access tokens. |
+| `expires_in` | `number` | Token lifetime in seconds. `600` is 10 minutes. |
+| `scope` | `string` | Granted scope. Omitted for full-access tokens. |
 
-<Tip>
-  **Token claims**
+The token is a JWT that already identifies your project and business, so you never send
+those IDs yourself.
 
-  The JWT encodes your `businessId`, `keyId`, the environment (`live` / `test`),
-  the granted `scope`, and an `aud` (audience). Downstream services read these
-  claims to enforce project context and capabilities; you do not need to send them
-  yourself.
-</Tip>
+The token endpoint allows **30 requests per minute per IP**. Reuse each token until it
+expires instead of requesting one per call.
 
 ## Using the token
 
 Send the access token in the `Authorization` header on every request:
 
 ```bash
-curl https://dev.api.withconvexity.com/v1/products \
+curl https://api.convexity.tools/v1/products \
   -H "Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6..." \
   -H "Accept: application/json"
 ```
 
 ## Token errors
 
-Token issuance returns standard OAuth 2.0 error bodies (RFC 6749 §5.2):
+The token endpoint returns standard OAuth 2.0 errors, not the usual response envelope:
 
 ```json
 {
@@ -112,28 +92,21 @@ Token issuance returns standard OAuth 2.0 error bodies (RFC 6749 §5.2):
 |--------|---------|-------|
 | `400` | `invalid_request` | Malformed body or missing `grant_type`. |
 | `401` | `invalid_client` | Missing, malformed, or unrecognized API key. |
-| `403` | `unauthorized_client` | The key is not allowed to mint the requested token. |
-| `503` | `temporarily_unavailable` | The signing/key service is temporarily unavailable. |
+| `403` | `unauthorized_client` | The key isn't allowed to request this token. |
+| `503` | `temporarily_unavailable` | The service is temporarily unavailable. Retry shortly. |
 | `500` | `server_error` | Unexpected failure. |
-
-<Warning>
-  **Live keys for production**
-
-  Business endpoints reject **test** tokens with `403: Test tokens are not allowed,
-  please use your live api key.` Mint tokens from your `sk_live_...` key for
-  production traffic.
-</Warning>
 
 ## Scopes & capabilities
 
-Authorization is layered:
+Two things decide what a token can do:
 
-- **Scopes** narrow what a token may do at a coarse level (for example `indexer:read`).
-- **Capabilities** are fine-grained permissions checked per endpoint. The Blockchain Events
-  service, for example, gates each operation on a capability such as
-  `indexer.subscribe.evm` or `indexer.history.read`. A token missing the required
-  capability receives `403`. Capabilities are granted by the product/plan attached to
-  your project. See [Products](/api-reference/products/list-products) and
-  [Subscriptions](/api-reference/subscriptions/list-plans).
+- **Scopes** are what you ask for. Pass `scope` when you request a token to limit it (for
+  example `indexer:read`).
+- **Capabilities** are what your plan grants. Each Wallet, Tokenization, and Blockchain
+  Events endpoint requires one, such as `wallet.transfer.create`. Without it you get
+  `403: Capability <capability> not granted`.
 
-Rate limiting on the token endpoint is **30 requests per minute per IP**.
+Each service lists its capabilities: [Wallet](/api-reference/wallet/overview#capabilities),
+[Tokenization](/api-reference/tokenization/overview#capabilities), and
+[Blockchain Events](/guides/indexer-webhooks#capabilities). To get more, subscribe to a
+[plan](/api-reference/subscriptions/list-plans) that includes them.

@@ -1,13 +1,13 @@
 ---
 title: Overview
-description: "Event subscriptions and signed webhook deliveries for on-chain events."
+description: "Subscribe to contract events and receive them at your webhook."
 ---
 
-The **Blockchain Events** service watches contracts on supported chains, decodes the events you subscribe
-to, and delivers them to your webhook as signed payloads. Every endpoint requires a
-token with project + business context and a per-operation capability. See the
-[Blockchain Events webhooks & capabilities](/guides/indexer-webhooks) guide for the capability
-matrix, supported networks, the event payload, and signature verification.
+**Blockchain Events** watches the contracts you choose, decodes their events, and sends them to
+your webhook as signed requests.
+
+The [Blockchain Events webhooks](/guides/indexer-webhooks) guide covers the payload, signature
+verification, retries, networks, and capabilities.
 
 ## The subscription object
 

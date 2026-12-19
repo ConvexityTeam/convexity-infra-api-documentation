@@ -1,54 +1,17 @@
 ---
-title: Blockchain Events webhooks & capabilities
-description: "Capabilities that gate Blockchain Events operations, supported networks, the event payload your webhook receives, and how to verify its signature."
+title: Blockchain Events webhooks
+description: "Receive on-chain events at your webhook, verify their signatures, and check which capabilities you need."
 icon: shield-check
 ---
 
-The Blockchain Events service watches contracts on supported chains, decodes the events you subscribe
-to, and delivers them to your webhook as signed payloads. This guide covers the
-cross-cutting concerns that apply across the [Blockchain Events endpoints](/api-reference/indexer/list-event-catalog):
-the capabilities that authorize each operation, the supported networks, the event
-payload your webhook receives, and how to verify its signature.
-
-<Info>
-  **Project context required**
-
-  Every Blockchain Events endpoint requires a token bound to a project and business. A token
-  without that context returns `401: Token is missing project or business context`.
-</Info>
-
-## Capabilities
-
-Each operation is gated on a capability granted by your plan. A missing capability
-returns `403: Missing required capability: <capability>`.
-
-| Capability | Grants |
-|------------|--------|
-| `indexer.subscribe.evm` | Create EVM subscriptions. |
-| `indexer.subscribe.solana` | Create Solana subscriptions. |
-| `indexer.subscription.list` | List subscriptions and the event catalog. |
-| `indexer.subscription.read` | Read a single subscription. |
-| `indexer.subscription.update` | Update a subscription. |
-| `indexer.subscription.delete` | Delete a subscription. |
-| `indexer.subscription.rotate_secret` | Rotate a subscription's signing secret. |
-| `indexer.history.read` | Read delivery logs. |
-| `indexer.webhook.replay` | Re-send (replay) delivery logs. |
-
-## Supported networks
-
-`ATC` · `BSC` · `ETH` · `BASE` · `POL` · `SOL` · `LISK`
+Blockchain Events watches the contracts you choose and sends each matching event to your
+webhook as a signed `POST` request. Start by
+[creating a subscription](/api-reference/indexer/create-subscription), then use this guide
+to handle what it sends.
 
 ## Receiving events
 
-When a subscribed event is decoded, the service sends an HTTP `POST` to your
-subscription's `webhookUrl` with a JSON body and an `X-Indexer-Signature` header.
-Acknowledge with any `2xx` response; a non-2xx response or a timeout is recorded as a
-**failed** delivery and may be retried automatically. No fixed attempt count or
-backoff schedule is published for these retries, so don't rely on a specific number
-of attempts: inspect every delivery attempt and manually replay any failures via the
-delivery logs (gated on `indexer.history.read` and `indexer.webhook.replay`). See
-[Webhook signatures](/getting-started/conventions#webhook-signatures) for how this
-compares to Wallet's documented retry schedule.
+Each event arrives as a JSON body with an `X-Indexer-Signature` header:
 
 ```json
 {
@@ -63,13 +26,14 @@ compares to Wallet's documented retry schedule.
   "amount": "1500000",
   "status": "success",
   "timestamp": 1781773262000,
-  "decoded": { "from": "0x1111...", "to": "0x2222...", "value": "1500000" }
+  "decoded": { "from": "0x1111...", "to": "0x2222...", "value": "1500000" },
+  "subscriptionId": "6a171d8571dd1e1496b3f290"
 }
 ```
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | `string` | Unique event id (`txHash:logIndex`). |
+| `id` | `string` | Unique event ID (`txHash:logIndex`). Use it to ignore duplicates. |
 | `network` | `string` | Source network (e.g. `BASE`). |
 | `contractAddress` | `string` | Contract that emitted the event. |
 | `eventType` | `string` | Catalog key (e.g. `transfer`). |
@@ -80,40 +44,77 @@ compares to Wallet's documented retry schedule.
 | `status` | `string` | Event status (e.g. `success`). |
 | `timestamp` | `integer` | Event time, epoch milliseconds. |
 | `decoded` | `object` | Decoded event fields, keyed by parameter name. |
+| `subscriptionId` | `string` | Subscription that matched the event. |
+
+Fields that don't apply to an event are left out.
+
+### Responding and retries
+
+Return any `2xx` within 10 seconds, then do your own processing.
+
+Connection errors and `5xx` responses are retried up to 3 times with increasing delays.
+`4xx` responses and timeouts aren't retried.
 
 ## Verifying webhook signatures
 
-Each delivered webhook carries an `X-Indexer-Signature` header computed with the
-subscription's signing secret. The secret is returned **only once**, when you
-[create a subscription](/api-reference/indexer/create-subscription) or
-[rotate the secret](/api-reference/indexer/rotate-signing-secret). Store it securely.
+Verify every request before you trust it. The header looks like this:
 
-To verify a delivery, recompute the HMAC over the **raw** request body and compare it
-to the header value in constant time. Reject any request whose signature does not
-match before trusting the payload.
+```text
+X-Indexer-Signature: t=1781773262, v1=5f2b8c...
+```
 
-<Warning>
-  Verify against the exact bytes you received. Parsing and re-serializing the JSON
-  before hashing will change the body and break the comparison.
-</Warning>
+- `t` is when the request was signed, in Unix seconds.
+- `v1` is the hex HMAC-SHA256 of `<t>.<rawBody>`.
+
+The HMAC key is the **SHA-256 digest of your signing secret**, not the secret itself. You get
+the secret once, when you [create a subscription](/api-reference/indexer/create-subscription)
+or [rotate the secret](/api-reference/indexer/rotate-signing-secret).
 
 ```js
 import crypto from "node:crypto";
 
-// `rawBody` is the unparsed request body (a Buffer or string).
+// rawBody: the request body exactly as received (string or Buffer), before JSON parsing.
 function verifyIndexerSignature(rawBody, signatureHeader, signingSecret) {
-  const expected = crypto
-    .createHmac("sha256", signingSecret)
-    .update(rawBody)
-    .digest("hex");
+  const match = /^t=(\d+), ?v1=([0-9a-f]{64})$/.exec(signatureHeader ?? "");
+  if (!match) return false;
+  const [, timestamp, signature] = match;
 
-  const a = Buffer.from(signatureHeader, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  // Reject old requests so a captured one can't be replayed.
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+
+  const key = crypto.createHash("sha256").update(signingSecret).digest();
+  const expected = crypto
+    .createHmac("sha256", key)
+    .update(`${timestamp}.`)
+    .update(rawBody)
+    .digest();
+
+  return crypto.timingSafeEqual(Buffer.from(signature, "hex"), expected);
 }
 ```
 
-<Note>
-  Signatures are **HMAC-SHA256** over the raw request body, hex-encoded: exactly what
-  the snippet above computes.
-</Note>
+<Warning>
+  Use the raw request body. If you parse the JSON and serialize it again, the bytes change
+  and the signature won't match.
+</Warning>
+
+## Capabilities
+
+Your plan grants the capabilities each endpoint requires. Without one, you get
+`403: Capability <capability> not granted`.
+
+| Capability | Grants |
+|------------|--------|
+| `indexer.subscribe.evm` | Create EVM subscriptions. |
+| `indexer.subscribe.solana` | Create Solana subscriptions. |
+| `indexer.subscription.list` | List subscriptions and the event catalog. |
+| `indexer.subscription.read` | Read a single subscription. |
+| `indexer.subscription.update` | Update a subscription. |
+| `indexer.subscription.delete` | Delete a subscription. |
+| `indexer.subscription.rotate_secret` | Rotate a subscription's signing secret. |
+| `indexer.history.read` | Read delivery logs. |
+| `indexer.webhook.replay` | Resend a logged delivery. |
+
+## Supported networks
+
+`ATC` · `BSC` · `ETH` · `BASE` · `POL` · `SOL` · `LISK`

@@ -1,27 +1,23 @@
 ---
 title: Conventions
-description: "The shared response envelope, pagination styles, data types, and rate limiting used across every Infra API service."
+description: "Response format, pagination, data types, idempotency, webhooks, and rate limits across all services."
 icon: book
 ---
 
-Every Infra service follows the same conventions. Learn them once and they apply
-across the core services (Wallet, Tokenization, and Blockchain Events) and the
-supporting Auth-Edge, Projects, Payments, Products, and Subscriptions services.
+These rules apply to every service. Where services differ, this page says so.
 
 ## Base URL
 
-All paths are relative to the API host:
-
 ```text
-https://dev.api.withconvexity.com
+https://api.convexity.tools
 ```
 
-Blockchain Events, Products, Subscriptions, and Payments business endpoints are mounted under
-the `/v1` prefix. Blockchain Events endpoints additionally live under `/v1/indexer`.
+All paths start with `/v1`. Request and response bodies are JSON, so send
+`Content-Type: application/json` on any request with a body.
 
 ## Response envelope
 
-Successful responses are wrapped in a consistent envelope:
+Successful responses look like this:
 
 ```json
 {
@@ -37,30 +33,24 @@ Successful responses are wrapped in a consistent envelope:
 | `message` | `string` | Human-readable summary of the result. |
 | `data` | `object \| array \| null` | The payload. Shape depends on the endpoint. |
 
-Error responses use the same envelope with `status: false` and no `data` (some
-validation errors add an `errors` array). See [Errors](/getting-started/errors).
-
-## Content types
-
-Send `Content-Type: application/json` on requests with a body, and
-`Accept: application/json` to receive JSON. All request and response bodies are JSON.
+Errors use the same envelope with `status: false`. See [Errors](/getting-started/errors).
+The one exception is the token endpoint, which uses
+[OAuth 2.0 formats](/getting-started/authentication#token-errors).
 
 ## Pagination
 
-Three pagination styles are used depending on the service. All are documented per
-endpoint; this table is the single reference for which service uses which:
+Pagination parameters depend on the service:
 
-| Service | Style | Request params |
-|---------|-------|-----------------|
-| Payments, Subscriptions | Page/pageSize, inline fields | `page`, `pageSize` |
-| Products, Blockchain Events | Page/pageSize, `meta` block | `page`, `limit` |
-| Wallet (transaction history) | Limit/offset | `limit`, `offset` |
+| Service | Parameters | Default | Maximum |
+|---------|------------|---------|---------|
+| Payments, Subscriptions, Tokenization | `page`, `pageSize` | 20 | 100 |
+| Products, Blockchain Events | `page`, `limit` | 20 | 200 |
+| Wallet transaction history | `limit`, `offset` | 20 | 100 |
+
+The response shape follows the parameters:
 
 <Tabs>
-  <Tab title="Page / pageSize">
-    **Page-based** (Payments, Subscriptions, Products, Blockchain Events). Request with
-    `page` and `pageSize` (or `limit`) query parameters:
-
+  <Tab title="page, pageSize">
     ```json
     {
       "items": [ ],
@@ -69,9 +59,8 @@ endpoint; this table is the single reference for which service uses which:
       "pageSize": 20
     }
     ```
-
-    Products and Blockchain Events return a `meta` block instead of inline fields:
-
+  </Tab>
+  <Tab title="page, limit">
     ```json
     {
       "data": [ ],
@@ -79,10 +68,7 @@ endpoint; this table is the single reference for which service uses which:
     }
     ```
   </Tab>
-  <Tab title="Limit / offset">
-    **Cursor/offset** (Wallet transaction history). Request with `limit` and
-    `offset`:
-
+  <Tab title="limit, offset">
     ```json
     {
       "items": [ ],
@@ -98,46 +84,32 @@ endpoint; this table is the single reference for which service uses which:
   </Tab>
 </Tabs>
 
-<Info>
-  **Page-size limits**
+## Data types
 
-  Defaults are `page=1` and `pageSize`/`limit=20`. Maximums vary by service: Payments
-  and Subscriptions cap at `100`; Products caps at `200`; Blockchain Events caps at `200`.
-</Info>
-
-## Data types & formats
-
-| Type | Notes |
-|------|-------|
+| Type | Format |
+|------|--------|
 | Timestamps | ISO 8601 UTC strings, e.g. `2026-06-17T10:20:08.000Z`. |
-| Monetary amounts (fiat) | Integer **major units** unless noted, e.g. `1500` = ₦1,500. |
-| Token transfer amounts (Wallet, Tokenization requests/responses) | Decimal strings in the token's **major unit**, e.g. `"150.00"` for 150 USDC. |
-| On-chain event amounts (Blockchain Events payloads) | Strings in the token's **smallest unit**, as decoded from the raw log, e.g. `"1000000"`. |
+| Fiat amounts | Numbers in **major units**, e.g. `1500` is ₦1,500. |
+| Wallet transfer amounts | Decimal strings in the token's **major unit**, e.g. `"150.00"` is 150 USDC. |
+| Blockchain Events amounts | Strings in the token's **smallest unit**, e.g. `"1000000"` is 1 USDC. |
 | USD values | Decimal strings, e.g. `"15.871500"`. |
-| Identifiers | UUIDs, Mongo ObjectIds, or integers depending on the resource. |
+| Identifiers | Strings or integers, depending on the resource. Treat string IDs as opaque. |
 | Addresses | Hex strings (`0x...`) for EVM; base58 for Solana. |
 | Enums | Uppercase string constants (e.g. `SUCCESS`, `MONTHLY`, `EVM`). |
 
-## Terminal status vocabulary
+## Transaction statuses
 
-Wallet and Tokenization each run their own on-chain transaction lifecycle, and they
-settle with different words for the same underlying concept. This is intentional
-per-service vocabulary, not a bug: check the enum for the specific service rather
-than assuming one word applies everywhere.
+Wallet and Tokenization use different words for a finished transaction. Both start at
+`PENDING`.
 
-| Service | Terminal states | Documented in |
-|---------|------------------|---------------|
+| Service | Final statuses | Details |
+|---------|----------------|---------|
 | Wallet transactions | `COMPLETED`, `FAILED` | [Wallet overview](/api-reference/wallet/overview#the-transaction-object) |
 | Tokenization transactions | `CONFIRMED`, `FAILED` | [Tokenization overview](/api-reference/tokenization/overview#the-token-transaction-object) |
 
-Both also pass through a `PENDING` state first; see each overview for the full
-lifecycle.
-
 ## Network identifiers
 
-Wallet, Tokenization, and Blockchain Events each identify chains differently. There
-is no unified scheme today, so use the mapping below rather than assuming a value
-from one service works in another:
+Each service identifies chains differently, so a value from one may not work in another:
 
 | Service | Scheme | Example |
 |---------|--------|---------|
@@ -145,73 +117,68 @@ from one service works in another:
 | Tokenization | Short chain code in the `chain` field | `"BASE"` |
 | Blockchain Events | Short network code in the `network` field, one of `ATC`, `BSC`, `ETH`, `BASE`, `POL`, `SOL`, `LISK` | `"BASE"` |
 
-Confirmed crosswalk for the chains Wallet currently supports (see
-[Get supported chains](/api-reference/wallet/get-supported-chains) for the live,
-authoritative list):
+For the chains Wallet supports, the values map like this:
 
-| Chain | Blockchain Events / Tokenization code | Wallet `chainType` + `chainId` |
-|-------|----------------------------------------|----------------------------------|
-| Base | `BASE` | `EVM`, `8453` |
-| BNB Smart Chain | `BSC` | `EVM`, `56` |
-| Solana | `SOL` | `SOLANA`, none (chain is implied by `chainType`) |
+| Chain | Blockchain Events and Tokenization | Wallet |
+|-------|------------------------------------|--------|
+| Base | `BASE` | `chainType: EVM`, `chainId: 8453` |
+| BNB Smart Chain | `BSC` | `chainType: EVM`, `chainId: 56` |
+| Solana | `SOL` | `chainType: SOLANA`, no `chainId` |
 
-<Note>
-  Wallet's supported-chains list does not currently confirm coverage for every
-  network Blockchain Events and Tokenization expose (`ATC`, `ETH`, `POL`, `LISK`).
-  Don't assume a Blockchain Events/Tokenization network code has a corresponding
-  Wallet `chainId` until you see it on
-  [Get supported chains](/api-reference/wallet/get-supported-chains).
-</Note>
+Call [Get supported chains](/api-reference/wallet/get-supported-chains) for Wallet's current
+list. A chain that Blockchain Events supports isn't necessarily available in Wallet.
 
 ## Webhook signatures
 
-Wallet and Blockchain Events both sign webhook deliveries, but with different
-schemes. Verify against the correct one for the service you're integrating:
+Wallet and Blockchain Events sign webhooks differently. Use the scheme for the service that
+sent the request:
 
-| | Wallet (transfer/sign outcomes) | Blockchain Events (on-chain events) |
+| | Wallet | Blockchain Events |
 |---|---|---|
-| Header(s) | `x-wallet-signature`, `x-wallet-timestamp` | `X-Indexer-Signature` |
-| MAC input | `"<timestamp>.<rawBody>"` | Raw request body |
-| Secret source | You supply your own `webhookSecret` in the request | Server-issued `signingSecret`, returned once on create/rotate |
-| Retries | 4 attempts (1s / 5s / 15s backoff, 10s timeout each) | Retried on non-2xx or timeout; inspect and replay via delivery logs (no fixed attempt/backoff schedule is published) |
+| Signature header | `x-wallet-signature` | `X-Indexer-Signature`, formatted `t=<timestamp>, v1=<signature>` |
+| Timestamp | `x-wallet-timestamp` header, in milliseconds | `t` value, in seconds |
+| Signed content | `<timestamp>.<rawBody>` | `<timestamp>.<rawBody>` |
+| HMAC-SHA256 key | The `webhookSecret` you sent with the request | The SHA-256 digest of your `signingSecret` |
+| Retries | 3, after 1s, 5s, and 15s | Up to 3, on connection errors and `5xx` responses |
 
-See [Outcome webhook](/api-reference/wallet/overview#outcome-webhook) and
-[Blockchain Events webhooks & capabilities](/guides/indexer-webhooks#verifying-webhook-signatures)
-for the full verification code for each.
+For verification code, see [Wallet](/api-reference/wallet/overview#verify-the-signature) and
+[Blockchain Events](/guides/indexer-webhooks#verifying-webhook-signatures).
 
 ## Idempotency
 
-Value-moving wallet operations require an `Idempotency-Key` request header so a
-retried request never executes twice:
+Some requests must never run twice. These endpoints require an `Idempotency-Key` header and
+return `400` without one:
 
-| Endpoint | Header |
-|----------|--------|
-| [Initiate transfer](/api-reference/wallet/initiate-transfer) (`POST /v1/wallet/transaction/`) | `Idempotency-Key`, **required** |
-| [Sign transaction](/api-reference/wallet/sign-transaction) (`POST /v1/wallet/hd/sign`) | `Idempotency-Key`, **required** |
+- **Wallet**: [Generate wallets](/api-reference/wallet/generate-wallets),
+  [Sign and broadcast transaction](/api-reference/wallet/sign-and-broadcast-transaction), and
+  [Initiate transfer](/api-reference/wallet/initiate-transfer).
+- **Tokenization**: every `POST` endpoint.
 
-Generate a unique key per operation (a UUID works well) and send it on the request:
+Generate a new UUID for each operation:
 
 ```bash
-curl -X POST https://dev.api.withconvexity.com/v1/wallet/transaction \
+curl -X POST https://api.convexity.tools/v1/wallet/transaction \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 0c1d2e3f-4a5b-6c7d-8e9f-001122334455" \
   -d '{ "fromAddress": 0, "toAddress": "0x...", "amount": "150.00", "chainType": "EVM", "chainId": 8453 }'
 ```
 
-If a request is retried with the **same** key (after a network timeout, for example),
-the server returns the original result instead of submitting a second transfer or
-signature. Reuse a key only when retrying the same operation; use a fresh key for each
-new one.
+If the request times out, send it again with the **same key and the same body**. Keys are
+remembered for 24 hours:
 
-<Note>
-  Send a unique key (a UUIDv4 works well) per operation. Reuse a key only when
-  retrying the **same** request; every new operation must use a fresh key.
-</Note>
+| You send | You get |
+|----------|---------|
+| Same key, same body, first request finished | The original response. Nothing runs again. |
+| Same key, same body, first request still running | `409: Request is already being processed` |
+| Same key, different body | `409: Idempotency-Key was already used with a different request body` |
+
+After an error response, Wallet lets you retry with the same key. Tokenization replays the
+error, so use a new key once you've fixed the problem.
 
 ## Rate limiting
 
-Endpoints are throttled. When you exceed a limit you receive `429 Too Many Requests`:
+When you exceed a rate limit, you get `429 Too Many Requests`:
 
 ```json
 {
@@ -221,5 +188,5 @@ Endpoints are throttled. When you exceed a limit you receive `429 Too Many Reque
 }
 ```
 
-The `retryAfter` field (seconds) tells you when to retry. Back off and retry after
-that interval. The token endpoint is limited to 30 requests/minute/IP.
+Wait `retryAfter` seconds before you retry. The token endpoint allows 30 requests per minute
+per IP.

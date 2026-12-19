@@ -4,6 +4,40 @@ description: "Notable changes and additions to the Convexity Infra API."
 icon: clock-rotate-left
 ---
 
+<Update label="December 19, 2026" description="Authentication">
+  ## One secret API key per project
+
+  Each project now has a single secret key with the `sk_` prefix. There are no separate test
+  and live keys.
+
+  - **New keys** look like `sk_...`. Use them the same way as before.
+  - **Existing `sk_live_...` keys** keep working. No action is needed.
+  - **Test keys** (`sk_test_...`) don't work. Use your secret key instead.
+  - **Access tokens** no longer carry an `env` claim.
+  - **Regenerating a key** now replaces it. The old key stops working within 30 seconds.
+    Before, it stayed active. See
+    [Regenerating API keys](/api-reference/projects/overview#regenerating-api-keys).
+
+  See [Authentication](/getting-started/authentication).
+</Update>
+
+<Update label="December 19, 2026" description="Documentation">
+  ## Corrections to the reference
+
+  The API hasn't changed, but these pages were wrong or incomplete. Check your integration if
+  you followed them:
+
+  - **Blockchain Events signatures**: the header format and HMAC key were documented
+    incorrectly, so the published code rejected valid webhooks. See
+    [Verifying webhook signatures](/guides/indexer-webhooks#verifying-webhook-signatures).
+  - **Idempotency**: `Idempotency-Key` is also required on
+    [Generate wallets](/api-reference/wallet/generate-wallets) and every Tokenization `POST`
+    endpoint. See [Idempotency](/getting-started/conventions#idempotency).
+  - **Sign transaction** is now called
+    [Sign and broadcast transaction](/api-reference/wallet/sign-and-broadcast-transaction),
+    which is what it does.
+</Update>
+
 <Update label="December 1, 2026" description="Wallet">
   ## HSM key custody for EVM and Solana wallets
 
@@ -23,7 +57,7 @@ icon: clock-rotate-left
 <Update label="July 12, 2026" description="Wallet">
   ## Asynchronous signing and sign-outcome webhooks
 
-  [Sign transaction](/api-reference/wallet/sign-transaction) now follows the same
+  [Sign transaction](/api-reference/wallet/sign-and-broadcast-transaction) now follows the same
   asynchronous flow as transfers:
 
   - **Async by default**: sponsored signs (where the platform relays and pays

@@ -119,12 +119,9 @@
               "api-reference/wallet/overview",
               "api-reference/wallet/generate-wallets",
               "api-reference/wallet/list-wallets",
-              "api-reference/wallet/get-wallet-count",
-              "api-reference/wallet/check-hd-enabled",
               "api-reference/wallet/get-wallet-by-address",
               "api-reference/wallet/get-wallet-by-address-index",
-              "api-reference/wallet/sign-transaction",
-              "api-reference/wallet/deactivate-wallet",
+              "api-reference/wallet/sign-and-broadcast-transaction",
               "api-reference/wallet/initiate-transfer",
               "api-reference/wallet/get-transaction-history",
               "api-reference/wallet/get-transaction-by-id",
@@ -196,6 +193,10 @@
     { "source": "/reference/products", "destination": "/api-reference/products/list-products" },
     { "source": "/reference/subscriptions", "destination": "/api-reference/subscriptions/list-plans" },
     { "source": "/reference/wallet", "destination": "/api-reference/wallet/generate-wallets" },
-    { "source": "/reference/indexer", "destination": "/api-reference/indexer/list-event-catalog" }
+    { "source": "/reference/indexer", "destination": "/api-reference/indexer/list-event-catalog" },
+    { "source": "/api-reference/wallet/sign-transaction", "destination": "/api-reference/wallet/sign-and-broadcast-transaction" },
+    { "source": "/api-reference/wallet/get-wallet-count", "destination": "/api-reference/wallet/overview" },
+    { "source": "/api-reference/wallet/check-hd-enabled", "destination": "/api-reference/wallet/overview" },
+    { "source": "/api-reference/wallet/deactivate-wallet", "destination": "/api-reference/wallet/overview" }
   ]
 }

@@ -1,24 +1,22 @@
 ---
 title: "Fund and subscribe"
-description: "Mint a deposit account, collect payment over bank transfer or stablecoin, and let settlement activate the subscription or wallet top-up."
+description: "Create a deposit account, collect a bank transfer or stablecoin payment, and activate a subscription or wallet top-up."
 icon: credit-card
 ---
 
-Funding on Convexity Infra is **push-based**: instead of charging a stored card,
-you mint a one-time **deposit account**, your payer sends the exact amount to it,
-and settlement does the rest: recording the payment, activating the subscription
-or crediting the wallet balance, and granting product access. This guide walks
-through the whole flow.
+To pay for a subscription or a wallet top-up, you create a one-time **deposit account**
+and send the exact amount to it. When the money arrives, the subscription activates or
+your balance is credited automatically.
 
-## 1. Mint a deposit account
+## 1. Create a deposit account
 
 Call [Create deposit account](/api-reference/payments/create-deposit-account) with
-what the funding is *for*: the `purpose`:
+the `purpose` of the payment:
 
 <Tabs>
   <Tab title="Subscription">
     ```bash
-    curl -X POST https://dev.api.withconvexity.com/v1/payments/subscribe \
+    curl -X POST https://api.convexity.tools/v1/payments/subscribe \
       -H "Authorization: Bearer <access_token>" \
       -H "Content-Type: application/json" \
       -d '{
@@ -28,14 +26,12 @@ what the funding is *for*: the `purpose`:
       }'
     ```
 
-    `billingCycle` is **required**; it sizes the paid period. There is no
-    subscription id to send: renewals and upgrades are resolved server-side from
-    `planId` (see [Renewals and upgrades](#4-renewals-and-upgrades)). A free ($0)
-    plan is activated immediately and returns an empty `data` array.
+    `billingCycle` is **required**. A free ($0) plan activates immediately and returns
+    an empty `data` array.
   </Tab>
   <Tab title="Wallet top-up">
     ```bash
-    curl -X POST https://dev.api.withconvexity.com/v1/payments/subscribe \
+    curl -X POST https://api.convexity.tools/v1/payments/subscribe \
       -H "Authorization: Bearer <access_token>" \
       -H "Content-Type: application/json" \
       -d '{
@@ -44,19 +40,19 @@ what the funding is *for*: the `purpose`:
       }'
     ```
 
-    `amount` is in **USD major units** (`15` = $15). The credited balance is the
-    USD value, whichever rail the payer uses.
+    `amount` is in USD (`15` is $15). Your balance is credited in USD, whichever rail
+    the payer uses.
   </Tab>
 </Tabs>
 
-By default you get one account per active **settlement rail**: you may receive a
-bank account *and* a stablecoin wallet. Pass `?providerType=FIAT` or
-`?providerType=STABLECOIN` to pin one rail.
+You get one account per active **settlement rail**, so you may receive both a bank account
+and a stablecoin wallet. To request one rail, pass `?providerType=FIAT` or
+`?providerType=STABLECOIN`.
 
 ## 2. Show the payer where to send money
 
-`data` is an array of account objects, discriminated on `kind`. Branch on it and
-render only that rail's fields:
+`data` is an array of accounts. Check each account's `kind`, then show the fields for that
+rail:
 
 <Tabs>
   <Tab title="FIAT: bank transfer">
@@ -73,7 +69,7 @@ render only that rail's fields:
     }
     ```
 
-    Render: *Transfer ₦22,556.39 to 0123456789 (Providus Bank) before the expiry.*
+    Show: *Transfer ₦22,556.39 to 0123456789 (Providus Bank) before the expiry.*
   </Tab>
   <Tab title="USDC: on-chain">
     ```json
@@ -90,7 +86,7 @@ render only that rail's fields:
     }
     ```
 
-    Render: *Send 15 USDC on Base to 0x9aE4…93aA before the expiry.*
+    Show: *Send 15 USDC on Base to 0x9aE4…93aA before the expiry.*
   </Tab>
   <Tab title="cNGN: on-chain, naira value">
     ```json
@@ -108,87 +104,67 @@ render only that rail's fields:
     }
     ```
 
-    cNGN is pegged **1:1 to the naira**, so the token amount *is* the naira
-    amount. Render the naira value: *Send ₦22,556.39 (22,556.39 cNGN) on Base to
+    cNGN is 1:1 with the naira, so the token amount is also the naira amount.
+    Show: *Send ₦22,556.39 (22,556.39 cNGN) on Base to
     0xEf69…a01D before the expiry.*
   </Tab>
 </Tabs>
 
 <Warning>
-  Deposit accounts are **one-time and short-lived**: roughly 1 hour for bank
-  accounts and 30 minutes for stablecoin wallets (`expiryAt` is authoritative).
-  The payer must send the **exact** `amountExpected`. After expiry, mint a new
-  account; never reuse or cache an old one.
+  The payer must send the **exact** `amountExpected` before `expiryAt`: about 1 hour for
+  bank accounts and 30 minutes for stablecoin wallets. Each account works once. After it
+  expires, create a new one.
 </Warning>
 
 ### The FX rate is locked
 
-Every amount in the response is priced at one NGN/USD rate, returned as `fxRate`
-(USD per 1 NGN). That rate is **locked until `expiryAt`**: when the deposit
-lands, settlement converts at the quoted rate, not the live market rate. A $10
-plan paid in cNGN settles as exactly $10 even if the market moved while the payer
-was completing the transfer.
+All amounts are priced at `fxRate` (USD per 1 NGN), which is **locked until `expiryAt`**.
+A $10 plan paid in cNGN settles as exactly $10, even if the market moves before the
+deposit arrives.
 
 ## 3. Settlement is automatic
 
-There is nothing to poll aggressively or confirm manually:
+When a deposit arrives:
 
-<Steps>
-  <Step title="The deposit is detected">
-    Bank transfers arrive via the payment provider's webhook; stablecoin deposits
-    are picked up by the on-chain indexer and re-verified on-chain before
-    anything is credited.
-  </Step>
-  <Step title="The payment is recorded">
-    An idempotent payment record is written, visible in
-    [List project payments](/api-reference/payments/list-project-payments) with
-    both the charged amount and its USD value.
-  </Step>
-  <Step title="The purpose is applied">
-    A subscription payment activates (or renews) the subscription and grants the
-    plan's product access. A wallet top-up credits your USD balance.
-  </Step>
-</Steps>
+1. The deposit is verified. Stablecoin deposits are checked on-chain.
+2. A payment record is created with the charged amount and its USD value.
+3. The subscription activates or renews, or your USD balance is credited.
 
-To confirm from your side, check
-[List my subscriptions](/api-reference/subscriptions/list-my-subscriptions) for an
-`ACTIVE` subscription, or [List project payments](/api-reference/payments/list-project-payments)
-for a `SUCCESS` payment with your account's `reference`.
+To confirm, look for a `SUCCESS` payment with your account's `reference` in
+[List project payments](/api-reference/payments/list-project-payments), or an `ACTIVE`
+subscription in [List my subscriptions](/api-reference/subscriptions/list-my-subscriptions).
 
 <Note>
-  A payment that arrives with the wrong amount for a subscription is **not
-  lost**: it is credited to your wallet balance instead, and the payment record's
-  `description` explains why.
+  If a subscription payment arrives with the wrong amount, it isn't lost. It's credited to
+  your USD balance, and the payment's `description` explains why.
 </Note>
 
 ## 4. Renewals and upgrades
 
-Both reuse the same endpoint: the server works out what the request means:
+Both use the same request as a new subscription. The API works out which one you mean from
+`planId`.
 
-- **Renewal**: send the same `planId` again (typically after the subscription
-  expires or enters its grace window). The existing subscription is extended;
-  no id needs to be sent.
-- **Upgrade**: request a *different* plan of the **same product** while you hold
-  an active paid subscription. The charge is **prorated**: the unused value of
-  the current subscription (`current plan price × fraction of the period
-  remaining`) is credited against the new plan's price, and every amount in the
-  response already reflects the discount. On settlement the new subscription
-  starts a full fresh period, the old one is cancelled, and its product access
-  is replaced.
+**To renew**, send the same `planId` again. The existing subscription is extended.
 
-For example: 10 days into a $10/month plan, upgrading to $25/month credits
-$6.67 of unused time and charges $18.33.
+**To upgrade**, send a different plan of the **same product** while your current
+subscription is active. The charge is **prorated**:
+
+- You get credit for the unused part of your current plan:
+  `current plan price × fraction of the period remaining`.
+- You pay the difference. Amounts in the response already include the credit.
+- When the payment settles, the new subscription starts a full period, and the old one is
+  cancelled.
+
+For example, if you're 10 days into a $10/month plan and upgrade to $25/month, you get $6.67
+of credit and pay $18.33. Moving from a free plan works the same way, with no credit.
 
 <Warning>
-  **Downgrades are not supported.** If the remaining credit would cover the whole
-  new price, the request is rejected with an explanatory error.
+  **Downgrades aren't supported.** If your credit would cover the whole price of the new
+  plan, the request is rejected.
 </Warning>
 
-## Reference
+## Related endpoints
 
-- [Create deposit account](/api-reference/payments/create-deposit-account): full
-  request/response schema with examples for every rail.
-- [List project payments](/api-reference/payments/list-project-payments): every
-  payment recorded for your project, with amounts in both currencies.
-- [List my subscriptions](/api-reference/subscriptions/list-my-subscriptions):
-  your project's subscriptions and their statuses.
+- [Create deposit account](/api-reference/payments/create-deposit-account)
+- [List project payments](/api-reference/payments/list-project-payments)
+- [List my subscriptions](/api-reference/subscriptions/list-my-subscriptions)

@@ -1,15 +1,38 @@
 ---
 title: Overview
-description: "Issue and manage tokenized real-world assets: minting, burning, transfers, holders, and yield operations."
+description: "Issue tokenized real-world assets, manage holders, and pay yield."
 ---
 
-The **Tokenization** API lets you issue tokenized real-world assets and run their full
-lifecycle: deploy a token on-chain, mint and burn supply, move it between registered
-holders, and, for yield-bearing instruments, distribute coupons, let investors claim,
-and redeem principal at maturity.
+The **Tokenization** API issues tokenized real-world assets. You create a token, register the
+wallets that may hold it, then mint, burn, and transfer units. Yield-bearing tokens can also pay
+coupons, let investors claim yield, and redeem principal at maturity.
 
-Write operations are asynchronous on-chain actions: they return an `operationRef` and a
-`txHash` you can track via [Get Transaction](/api-reference/tokenization/get-transaction).
+Operations run on-chain. Track one with
+[Get transaction](/api-reference/tokenization/get-transaction), using the `operationRef` from the
+response.
+
+<Note>
+  Every `POST` endpoint requires an `Idempotency-Key` header. See
+  [Idempotency](/getting-started/conventions#idempotency).
+</Note>
+
+## Capabilities
+
+| Capability | Grants |
+|------------|--------|
+| `token.deploy` | Create tokens. |
+| `token.list`, `token.read` | List and read tokens. |
+| `token.mint` | Mint tokens. |
+| `token.burn` | Burn tokens. |
+| `token.transfer` | Transfer tokens between holders. |
+| `token.investor.register` | Register holder wallets. |
+| `token.investor.list` | List token holders. |
+| `token.transaction.list`, `token.transaction.read` | List and read transactions. |
+| `token.yield.update` | Change the yield rate. |
+| `token.yield.distribute` | Distribute yield. |
+| `token.yield.pay-coupon` | Pay coupons. |
+| `token.yield.claim` | Claim yield. |
+| `token.yield.redeem` | Redeem principal. |
 
 ## The token object
 
@@ -34,8 +57,8 @@ Write operations are asynchronous on-chain actions: they return an `operationRef
 
 ## The token transaction object
 
-Returned by [Get Transaction](/api-reference/tokenization/get-transaction) and
-[List Transactions](/api-reference/tokenization/list-transactions).
+Returned by [Get transaction](/api-reference/tokenization/get-transaction) and
+[List transactions](/api-reference/tokenization/list-transactions).
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
