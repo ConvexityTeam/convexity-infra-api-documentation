@@ -1,0 +1,273 @@
+---
+title: Stellar and Bantu transactions
+description: "Payloads for sending XLM, XBN, and tokens, adding trustlines, and signing your own Stellar or Bantu transactions."
+icon: star
+---
+
+Bantu is a fork of Stellar, so both work the same way. Only the `chainType` changes:
+
+| Chain | `chainType` | Native coin |
+|-------|-------------|-------------|
+| Stellar | `XLM` | XLM |
+| Bantu | `XBN` | XBN |
+
+Transfers go to [Initiate transfer](/api-reference/wallet/initiate-transfer). Your own
+transactions go to
+[Sign and broadcast transaction](/api-reference/wallet/sign-and-broadcast-transaction).
+
+Neither chain has a `chainId`. Choose the network with `network`: `MAINNET` (default) or `TESTNET`.
+
+<Note>
+  The [TypeScript SDK](/sdk) doesn't support `XLM`, `XBN`, or `memo` yet. Call the API directly.
+</Note>
+
+<Warning>
+  If you leave out `network`, the transaction runs on **mainnet**.
+</Warning>
+
+## The sending wallet always pays
+
+There is no paymaster on Stellar or Bantu, so nothing is gasless. The sending wallet signs every
+transaction and pays the fee in XLM or XBN, even when it sends a token. Your USD balance isn't used.
+
+A simple transfer usually costs 0.00001 XLM or XBN. It can cost more when the network is busy.
+
+## Fund a new wallet
+
+A new wallet has an address straight away, but it doesn't exist on the network until it receives
+its first coins. Until then, it can't send anything or hold tokens.
+
+Every wallet must also keep a minimum balance, which it can't spend:
+
+| Network | Minimum balance | Added for each token it can hold |
+|---------|-----------------|----------------------------------|
+| Stellar mainnet and testnet | 1 XLM | 0.5 XLM |
+| Bantu mainnet | 2 XBN | 1 XBN |
+| Bantu testnet | 0.1 XBN | 0.05 XBN |
+
+Each network sets these amounts and can change them. Send a little more than the minimum, so the
+wallet can also pay fees.
+
+On Stellar testnet, Friendbot funds a wallet for free:
+
+```bash
+curl "https://friendbot.stellar.org/?addr=<your wallet address>"
+```
+
+## Send XLM or XBN
+
+`POST /v1/wallet/transaction`, without a `tokenAddress`:
+
+<CodeGroup>
+```json Stellar
+{
+  "fromAddress": "GAPVCIJV3DPVAJOVWER3UB2VMNAYS5E6YFKFKBFPKIIVTCT5SQFNJWKA",
+  "toAddress": "GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ",
+  "amount": "25.5",
+  "chainType": "XLM",
+  "network": "MAINNET"
+}
+```
+
+```json Bantu
+{
+  "fromAddress": "GAPVCIJV3DPVAJOVWER3UB2VMNAYS5E6YFKFKBFPKIIVTCT5SQFNJWKA",
+  "toAddress": "GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ",
+  "amount": "25.5",
+  "chainType": "XBN",
+  "network": "MAINNET"
+}
+```
+
+```json Testnet, from an address index
+{
+  "fromAddress": 1,
+  "toAddress": "GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ",
+  "amount": "5",
+  "chainType": "XLM",
+  "network": "TESTNET"
+}
+```
+</CodeGroup>
+
+- **Amounts** can have up to 7 decimal places.
+- **If the recipient is a new wallet**, this transfer creates it on the network. The amount must be
+  at least the minimum balance above.
+
+## Send a token
+
+Set `tokenAddress` to the asset code and its issuer, written as `CODE:ISSUER`:
+
+<CodeGroup>
+```json Mainnet
+{
+  "fromAddress": "GAPVCIJV3DPVAJOVWER3UB2VMNAYS5E6YFKFKBFPKIIVTCT5SQFNJWKA",
+  "toAddress": "GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ",
+  "amount": "150.00",
+  "chainType": "XLM",
+  "network": "MAINNET",
+  "tokenAddress": "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+}
+```
+
+```json Testnet
+{
+  "fromAddress": 1,
+  "toAddress": "GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ",
+  "amount": "10",
+  "chainType": "XLM",
+  "network": "TESTNET",
+  "tokenAddress": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+}
+```
+</CodeGroup>
+
+These examples send USDC on Stellar. For Bantu, or any other token such as cNGN, use that token's
+own code and issuer.
+
+<Warning>
+  Anyone can issue an asset with the same code. Get the issuer address from the token's official
+  source.
+</Warning>
+
+Before you send:
+
+- **The recipient needs a trustline** for the token. Unlike on Solana, the API can't open one for
+  them. If it's one of your wallets, see [Add a trustline](#add-a-trustline).
+- **The sending wallet needs XLM or XBN** for the fee, as well as the token.
+
+## Add a memo
+
+Exchanges often share one address between customers, and use a memo to credit the right one. Sending
+without it can lose the funds. `memo` works on any Stellar or Bantu transfer:
+
+<CodeGroup>
+```json ID memo
+{
+  "fromAddress": 1,
+  "toAddress": "GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ",
+  "amount": "100",
+  "chainType": "XLM",
+  "network": "MAINNET",
+  "memo": "1048576",
+  "memoType": "id"
+}
+```
+
+```json Text memo
+{
+  "fromAddress": 1,
+  "toAddress": "GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ",
+  "amount": "100",
+  "chainType": "XLM",
+  "network": "MAINNET",
+  "memo": "invoice-2041",
+  "memoType": "text"
+}
+```
+</CodeGroup>
+
+| `memoType` | `memo` |
+|------------|--------|
+| `text` (default) | Up to 28 bytes of text. |
+| `id` | A whole number, sent as a string. |
+
+Use the type the exchange asks for. The memo is public on the network, and it isn't returned in the
+[transaction object](/api-reference/wallet/overview#the-transaction-object).
+
+## Sign and broadcast your own transaction
+
+For anything else, such as adding a trustline or sending several payments at once, build the
+transaction yourself. Send it as a base64 envelope (XDR) to `POST /v1/wallet/hd/sign`:
+
+```json
+{
+  "chainType": "XLM",
+  "network": "TESTNET",
+  "addressIndex": 1,
+  "transaction": "<base64 transaction envelope>"
+}
+```
+
+The API signs with your wallet, then broadcasts.
+
+### Add a trustline
+
+A trustline lets a wallet hold one token. Add it once for each token, before the wallet receives
+any. Build the `transaction` value like this:
+
+<CodeGroup>
+```js Trustline
+import { Asset, BASE_FEE, Horizon, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+
+const server = new Horizon.Server("https://horizon-testnet.stellar.org");
+const wallet = "GAPVCIJV3DPVAJOVWER3UB2VMNAYS5E6YFKFKBFPKIIVTCT5SQFNJWKA"; // your wallet
+const usdc = new Asset("USDC", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
+
+const account = await server.loadAccount(wallet);
+const transaction = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+  .addOperation(Operation.changeTrust({ asset: usdc }))
+  .setTimeout(120)
+  .build()
+  .toXDR();
+```
+
+```js Two payments
+import { Asset, BASE_FEE, Horizon, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+
+const server = new Horizon.Server("https://horizon-testnet.stellar.org");
+const wallet = "GAPVCIJV3DPVAJOVWER3UB2VMNAYS5E6YFKFKBFPKIIVTCT5SQFNJWKA"; // your wallet
+// Payments need recipients that already exist on the network.
+const recipients = [
+  "GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ",
+  "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+];
+
+const account = await server.loadAccount(wallet);
+const builder = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET });
+for (const destination of recipients) {
+  builder.addOperation(Operation.payment({ destination, asset: Asset.native(), amount: "1" }));
+}
+const transaction = builder.setTimeout(120).build().toXDR();
+```
+</CodeGroup>
+
+For another network, change the server and the passphrase:
+
+| Network | Server | `networkPassphrase` |
+|---------|--------|---------------------|
+| Stellar mainnet | `https://horizon.stellar.org` | `Public Global Stellar Network ; September 2015` |
+| Stellar testnet | `https://horizon-testnet.stellar.org` | `Test SDF Network ; September 2015` |
+| Bantu mainnet | `https://expansion.bantu.network` | `Public Bantu Network ; 10-10-2020` |
+| Bantu testnet | `https://expansion-testnet.bantu.network` | `Bantu Testnet` |
+
+### Rules
+
+- **Your wallet must be the transaction's source.** It pays the fee you set.
+- **Only your wallet signs.** Transactions that need another signature fail.
+- **Fee-bump transactions aren't supported.**
+- **Always set a time limit** with `setTimeout`, and submit before it runs out.
+- **Submit one at a time for each wallet.** Each transaction uses the wallet's next sequence number,
+  so wait for the last one to finish before you build the next. Transfers handle this for you.
+
+## Fix common errors
+
+| Message | What to do |
+|---------|------------|
+| `Wallet … does not exist on-chain yet; …` | [Fund the sending wallet](#fund-a-new-wallet) first. |
+| `Insufficient native balance: …` | Add XLM or XBN. The message shows how much is locked as the minimum balance. |
+| `… is a new account; the first transfer to it must be at least …` | Send at least the minimum balance. |
+| `Recipient … has no trustline for …` | The recipient must [add a trustline](#add-a-trustline) for the token. |
+| `Recipient … does not exist on-chain yet, so it cannot receive tokens` | The recipient needs XLM or XBN first, then a trustline. |
+| `Recipient … requires a memo` | Ask the recipient for their [memo](#add-a-memo). |
+| `Invalid tokenAddress …` | Write it as `CODE:ISSUER`. |
+| `The transaction source must be the signing wallet …` | Build the transaction from the wallet at that `addressIndex`. |
+| `Transaction … was already submitted.` | Look up the first attempt before you build a new transaction. |
+| `Transaction was not accepted: tx_bad_seq …` | Rebuild the transaction to get the current sequence number. |
+| `Sent as … but not confirmed …` | It may still go through. Check the hash before you send again. |
+
+## Get the result
+
+Both endpoints answer `202` with a `PENDING` transaction. See
+[Track transactions](/guides/wallet/track-transactions) to get the final status, or to wait for it
+in the same request.

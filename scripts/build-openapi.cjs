@@ -60,7 +60,7 @@ const CODE_TEXT = {
   429: 'Too many requests', 503: 'Service unavailable',
 };
 
-const CHAIN_TYPE = { type: 'string', enum: ['EVM', 'SOLANA'] };
+const CHAIN_TYPE = { type: 'string', enum: ['EVM', 'SOLANA', 'XLM', 'XBN'], description: '`XLM` is Stellar, and `XBN` is Bantu.' };
 const NETWORKS = ['ATC', 'BSC', 'ETH', 'BASE', 'POL', 'SOL', 'LISK'];
 
 // Required on value-moving wallet operations (transfer, sign) to make retries safe.
@@ -371,7 +371,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'signTransaction',
     summary: 'Sign and broadcast transaction',
-    description: 'Signs a transaction with one of your business wallets, pays the gas from a platform paymaster, and **broadcasts it on-chain**. On EVM, describe the call (`to`, `data`). On Solana, send a base64 transaction. The wallet needs no native coin for gas. See the payloads for [EVM](/guides/wallet/evm#call-a-contract) and [Solana](/guides/wallet/solana#sign-and-broadcast-your-own-transaction).\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open and get `200` with the broadcast result instead.\n\nRequires the `wallet.hd.generate` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.',
+    description: 'Signs a transaction with one of your business wallets and **broadcasts it on-chain**. On EVM, describe the call (`to`, `data`). On Solana, Stellar, and Bantu, send a base64 transaction.\n\nOn EVM and Solana, a platform paymaster pays the gas, so the wallet needs no native coin. On Stellar and Bantu, the signing wallet pays the fee in XLM or XBN.\n\nSee the payloads for [EVM](/guides/wallet/evm#call-a-contract), [Solana](/guides/wallet/solana#sign-and-broadcast-your-own-transaction), and [Stellar and Bantu](/guides/wallet/stellar#sign-and-broadcast-your-own-transaction).\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open and get `200` with the broadcast result instead.\n\nRequires the `wallet.transaction.total` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.\n\nOn mainnet, it counts toward your plan\'s [monthly transaction limit](/api-reference/wallet/overview#plan-limits). Past the limit, it returns `429`.',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
@@ -381,9 +381,9 @@ const OVERRIDES = {
           chainType: CHAIN_TYPE,
           addressIndex: { type: 'integer', description: 'HD index of the signing wallet.' },
           chainId: { type: 'integer', description: 'Target chain id (e.g. `8453`). Required for EVM.' },
-          network: { type: 'string', enum: ['MAINNET', 'TESTNET'], default: 'MAINNET', description: 'Solana only. `TESTNET` is Solana devnet. EVM uses `chainId` instead.' },
+          network: { type: 'string', enum: ['MAINNET', 'TESTNET'], default: 'MAINNET', description: 'Solana, Stellar, and Bantu only. On Solana, `TESTNET` is devnet. EVM uses `chainId` instead.' },
           transaction: {
-            description: 'EVM: an object describing the call. Solana: a base64-encoded serialized transaction.',
+            description: 'EVM: an object describing the call. Solana: a base64-encoded serialized transaction. Stellar and Bantu: a base64 transaction envelope (XDR).',
             oneOf: [
               {
                 type: 'object',
@@ -396,7 +396,7 @@ const OVERRIDES = {
                   gasLimit: { type: 'string', description: 'Optional gas limit for the call.' },
                 },
               },
-              { type: 'string', title: 'Solana', description: 'Base64-encoded legacy transaction.' },
+              { type: 'string', title: 'Solana, Stellar, or Bantu', description: 'Solana: a base64-encoded legacy transaction. Stellar and Bantu: a base64 transaction envelope (XDR) whose source is the signing wallet.' },
             ],
           },
           waitForCompletion: { type: 'boolean', description: 'Optional. `true` holds the request open for the relay outcome (`200` with `txHash`) instead of `202` + poll. Defaults to `false`.' },
@@ -416,6 +416,10 @@ const OVERRIDES = {
         solana: {
           summary: 'Solana transaction',
           value: { chainType: 'SOLANA', network: 'TESTNET', addressIndex: 1, transaction: '<base64 transaction>' },
+        },
+        stellar: {
+          summary: 'Stellar transaction (the signing wallet pays the fee)',
+          value: { chainType: 'XLM', network: 'TESTNET', addressIndex: 1, transaction: '<base64 transaction envelope>' },
         },
       },
     },
@@ -472,7 +476,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'initiateTransfer',
     summary: 'Initiate transfer',
-    description: 'Sends a token or native transfer from one of your business wallets.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open (typically 3 to 30 seconds) and get `201` (completed) or `422` (failed) instead.\n\nGas is free on testnet and charged to your USD balance on mainnet. The exception is an EVM native coin transfer, where the sending wallet pays its own gas. See the payloads for [EVM](/guides/wallet/evm) and [Solana](/guides/wallet/solana). Requires the `wallet.hd.generate` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.',
+    description: 'Sends a token or native transfer from one of your business wallets.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open (typically 3 to 30 seconds) and get `201` (completed) or `422` (failed) instead.\n\nGas is free on testnet and charged to your USD balance on mainnet. The sending wallet pays its own fee instead for native coins (ETH, BNB, SOL) and for everything on Stellar and Bantu. See the payloads for [EVM](/guides/wallet/evm), [Solana](/guides/wallet/solana), and [Stellar and Bantu](/guides/wallet/stellar). Requires the `wallet.transaction.total` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.\n\nOn mainnet, it counts toward your plan\'s [monthly transaction limit](/api-reference/wallet/overview#plan-limits). Past the limit, it returns `429`.',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
@@ -484,8 +488,10 @@ const OVERRIDES = {
           amount: { type: 'string', description: "Amount in the token's major unit, as a decimal string (e.g. `\"150.00\"` for 150 USDC)." },
           chainType: CHAIN_TYPE,
           chainId: { type: 'integer', description: 'Target chain id. Use `84532` for Base Sepolia. Required for EVM.' },
-          network: { type: 'string', enum: ['MAINNET', 'TESTNET'], default: 'MAINNET', description: 'Solana only. `TESTNET` is Solana devnet. EVM uses `chainId` instead.' },
-          tokenAddress: { type: 'string', description: 'ERC-20 token contract, or Solana mint. **If you omit it, the native coin is sent** (ETH, BNB, SOL).' },
+          network: { type: 'string', enum: ['MAINNET', 'TESTNET'], default: 'MAINNET', description: 'Solana, Stellar, and Bantu only. On Solana, `TESTNET` is devnet. EVM uses `chainId` instead.' },
+          tokenAddress: { type: 'string', description: 'ERC-20 token contract, Solana mint, or `CODE:ISSUER` on Stellar and Bantu. **If you omit it, the native coin is sent** (ETH, BNB, SOL, XLM, XBN).' },
+          memo: { type: 'string', description: 'Optional. Stellar and Bantu only. Exchanges often need it to credit the right customer. Up to 28 bytes of text, or a whole number when `memoType` is `id`.' },
+          memoType: { type: 'string', enum: ['text', 'id'], default: 'text', description: 'Optional (requires `memo`). Use the type the recipient asks for.' },
           cNGN: { type: 'boolean', description: 'Optional. Marks the token as cNGN. Requires `tokenAddress`. Defaults to `false`.' },
           waitForCompletion: { type: 'boolean', description: 'Optional. `true` holds the request open for the final outcome (`201`/`422`) instead of `202` + poll. Defaults to `false`.' },
           webhookUrl: { type: 'string', format: 'uri', maxLength: 2048, description: 'Optional. POST the final transaction here once execution settles (`wallet.transfer.completed` / `wallet.transfer.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried. See [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).' },
@@ -514,8 +520,16 @@ const OVERRIDES = {
           value: { fromAddress: 1, toAddress: 'AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP', amount: '10', chainType: 'SOLANA', network: 'TESTNET', tokenAddress: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU' },
         },
         solanaSol: {
-          summary: 'SOL',
+          summary: 'SOL (the sender pays the fee)',
           value: { fromAddress: 1, toAddress: 'AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP', amount: '0.01', chainType: 'SOLANA', network: 'TESTNET' },
+        },
+        stellarToken: {
+          summary: 'Stellar token (the sender pays the fee)',
+          value: { fromAddress: 1, toAddress: 'GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ', amount: '10', chainType: 'XLM', network: 'TESTNET', tokenAddress: 'USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5' },
+        },
+        bantuMemo: {
+          summary: 'XBN with a memo',
+          value: { fromAddress: 1, toAddress: 'GAHMWPA2NBLMK6KJOGBYNU3ISEJNWDKQMILRZO2EJBPWGIKXLQT7S3SZ', amount: '25.5', chainType: 'XBN', network: 'MAINNET', memo: '1048576', memoType: 'id' },
         },
       },
     },
@@ -575,7 +589,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'getBalance',
     summary: 'Get balance',
-    description: "Returns the business's spendable USD balance (used to pay gas on mainnet transfers). Requires `wallet.hd.generate`.",
+    description: "Returns the business's spendable USD balance (used to pay gas on sponsored mainnet transactions). Requires `wallet.hd.generate`.",
   },
   'GET /v1/wallet/rpc/chains': {
     tag: 'Wallet',

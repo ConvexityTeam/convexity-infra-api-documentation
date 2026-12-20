@@ -4,6 +4,30 @@ description: "Notable changes and additions to the Convexity Infra API."
 icon: clock-rotate-left
 ---
 
+<Update label="December 20, 2026" description="Wallet">
+  ## Stellar and Bantu, monthly transaction limits, and SOL fees
+
+  - **Stellar and Bantu**: create wallets, send XLM, XBN, and tokens, and sign your own
+    transactions, with `chainType` set to `XLM` or `XBN`. The sending wallet always pays the fee.
+    See [Stellar and Bantu transactions](/guides/wallet/stellar).
+  - **Memos**: [Initiate transfer](/api-reference/wallet/initiate-transfer) accepts `memo` and
+    `memoType` on Stellar and Bantu, which exchanges often need.
+  - **Monthly limit**: plans now limit how many mainnet transactions a project can send each month:
+    100 on Free, 20,000 on Pro, and unlimited on Enterprise. Transfers and signed transactions both
+    count, including failed ones. Testnet is free of this limit. See
+    [Plan limits](/api-reference/wallet/overview#plan-limits).
+
+  **Breaking changes:**
+
+  - [Initiate transfer](/api-reference/wallet/initiate-transfer) and
+    [Sign and broadcast](/api-reference/wallet/sign-and-broadcast-transaction) now need the
+    `wallet.transaction.total` capability, which every Wallet plan includes. If you request tokens
+    with a `scope`, add it, or these requests return `403`.
+  - When you send SOL, the sending wallet now pays the fee instead of the paymaster. It must hold
+    the amount plus the fee. Token transfers are still gasless. See
+    [Send SOL](/guides/wallet/solana#send-sol).
+</Update>
+
 <Update label="December 20, 2026" description="Blockchain Events">
   ## One capability for Blockchain Events
 

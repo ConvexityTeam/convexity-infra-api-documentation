@@ -72,8 +72,7 @@ On mainnet, both are charged to your USD balance, and both are included in the t
 
 ## Send SOL
 
-Leave out `tokenAddress` to send SOL. The paymaster pays the fee, so the wallet only needs the
-amount it's sending:
+Leave out `tokenAddress` to send SOL:
 
 <CodeGroup>
 ```json Mainnet
@@ -96,6 +95,10 @@ amount it's sending:
 }
 ```
 </CodeGroup>
+
+**The sending wallet pays its own fee**, even on testnet. It must hold the amount plus the fee,
+usually 0.000005 SOL, and your USD balance isn't used. If it can't cover both, nothing is sent and
+you get `Insufficient native balance`.
 
 <Note>
   Solana accounts must hold a small minimum balance. A very small transfer to an empty wallet can

@@ -52,7 +52,7 @@ Validation errors add an `errors` array with one message per field:
 | `404 Not Found` | No such resource | Unknown ID, or a resource your project doesn't own. |
 | `409 Conflict` | Conflicting request | `Idempotency-Key` reused, or the resource already exists. |
 | `422 Unprocessable Entity` | Semantic failure | Validation passed but the operation failed (e.g. transfer reverted). |
-| `429 Too Many Requests` | Rate limited | Wait `retryAfter` seconds. |
+| `429 Too Many Requests` | Rate limited, or plan limit reached | Wait `retryAfter` seconds. A `Plan quota exceeded` message has no `retryAfter`: upgrade your plan, or wait for the reset date it gives. |
 | `503 Service Unavailable` | Upstream issue | A dependency is temporarily unavailable. Retry shortly. |
 
 ## Common error messages
@@ -69,7 +69,7 @@ Validation errors add an `errors` array with one message per field:
 
 ## What to retry
 
-- **Retry** `429` after `retryAfter` seconds, and `503` after a short wait.
+- **Retry** `429` after `retryAfter` seconds, unless it says `Plan quota exceeded`, and `503` after a short wait.
 - **Get a new token**, then retry, on `401: Token has expired`.
 - **Fix the request first** on `400`, `403`, `404`, and `422`.
 

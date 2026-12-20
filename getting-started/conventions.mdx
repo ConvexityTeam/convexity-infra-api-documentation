@@ -94,7 +94,7 @@ The response shape follows the parameters:
 | Blockchain Events amounts | Strings in the token's **smallest unit**, e.g. `"1000000"` is 1 USDC. |
 | USD values | Decimal strings, e.g. `"15.871500"`. |
 | Identifiers | Strings or integers, depending on the resource. Treat string IDs as opaque. |
-| Addresses | Hex strings (`0x...`) for EVM; base58 for Solana. |
+| Addresses | Hex strings (`0x...`) for EVM; base58 for Solana; `G...` for Stellar and Bantu. |
 | Enums | Uppercase string constants (e.g. `SUCCESS`, `MONTHLY`, `EVM`). |
 
 ## Transaction statuses
@@ -113,7 +113,7 @@ Each service identifies chains differently, so a value from one may not work in 
 
 | Service | Scheme | Example |
 |---------|--------|---------|
-| Wallet | `chainType` (`EVM` or `SOLANA`) plus a numeric `chainId` for EVM chains | `{ "chainType": "EVM", "chainId": 8453 }` |
+| Wallet | `chainType` (`EVM`, `SOLANA`, `XLM`, or `XBN`), plus a numeric `chainId` for EVM chains or a `network` (`MAINNET` or `TESTNET`) for the others | `{ "chainType": "EVM", "chainId": 8453 }` |
 | Tokenization | Short chain code in the `chain` field | `"BASE"` |
 | Blockchain Events | Short network code in the `network` field, one of `ATC`, `BSC`, `ETH`, `BASE`, `POL`, `SOL`, `LISK` | `"BASE"` |
 
@@ -124,6 +124,8 @@ For the chains Wallet supports, the values map like this:
 | Base | `BASE` | `chainType: EVM`, `chainId: 8453` |
 | BNB Smart Chain | `BSC` | `chainType: EVM`, `chainId: 56` |
 | Solana | `SOL` | `chainType: SOLANA`, no `chainId` |
+| Stellar | Not supported | `chainType: XLM`, no `chainId` |
+| Bantu | Not supported | `chainType: XBN`, no `chainId` |
 
 Call [Get supported chains](/api-reference/wallet/get-supported-chains) for Wallet's current
 list. A chain that Blockchain Events supports isn't necessarily available in Wallet.

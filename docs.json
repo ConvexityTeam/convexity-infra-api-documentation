@@ -55,6 +55,7 @@
               "guides/wallet/overview",
               "guides/wallet/evm",
               "guides/wallet/solana",
+              "guides/wallet/stellar",
               "guides/wallet/track-transactions"
             ]
           },

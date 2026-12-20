@@ -15,7 +15,7 @@ Choose how to get the result:
 | [Poll](#poll) | Any integration, and the final word on status |
 | [Webhook](#webhook) | Production systems |
 
-All three work the same on EVM and Solana, for transfers and signed transactions.
+All three work the same on every chain, for transfers and signed transactions.
 
 ## Wait in the request
 
@@ -58,7 +58,7 @@ A completed transfer returns `201` with the full transaction:
     "txHash": "5Kd7hPzQw3nVbXyR...",
     "status": "COMPLETED",
     "gasUsed": null,
-    "feeWei": "10000",
+    "feeWei": "5000",
     "explorerUrl": "https://solscan.io?cluster=devnet",
     "explorerTxUrl": "https://solscan.io/tx/5Kd7hPzQw3nVbXyR...?cluster=devnet",
     "createdAt": "2026-12-20T06:13:09.608Z",
@@ -99,10 +99,11 @@ A completed transfer returns `201` with the full transaction:
 ```
 </CodeGroup>
 
-`feeWei` is in the chain's smallest unit: wei on EVM, lamports on Solana.
+`feeWei` is in the chain's smallest unit: wei on EVM, lamports on Solana, and stroops on
+Stellar and Bantu (10,000,000 stroops is 1 XLM or XBN).
 
 [Sign and broadcast](/api-reference/wallet/sign-and-broadcast-transaction) returns `200` with a
-shorter result. `relayer` is the paymaster, and `gasUsed` is EVM only:
+shorter result. `relayer` is the paymaster, so Stellar and Bantu leave it out. `gasUsed` is EVM only:
 
 <CodeGroup>
 ```json EVM
@@ -131,6 +132,20 @@ shorter result. `relayer` is the paymaster, and `gasUsed` is EVM only:
       "feeWei": "10000",
       "from": "FxkyHj52Vpb5NENxpmYSfVNsNXkzvqfj14xQZ6CUcMfi",
       "relayer": "Dfsnw4pFcZnExNP7XfwHSfjbwzTtqM4eHVL1ecUUMQfu"
+    }
+  }
+}
+```
+
+```json Stellar
+{
+  "status": true,
+  "message": "Transaction signed successfully",
+  "data": {
+    "signedTransaction": {
+      "txHash": "b9d0b2292c4e09e8...",
+      "feeWei": "100",
+      "from": "GAPVCIJV3DPVAJOVWER3UB2VMNAYS5E6YFKFKBFPKIIVTCT5SQFNJWKA"
     }
   }
 }
@@ -199,8 +214,8 @@ A problem found before the transaction is recorded fails the request itself. Lat
 | Message | What to do |
 |---------|------------|
 | `Insufficient balance: estimated gas requires $…` | [Top up](/guides/fund-and-subscribe) your USD balance. |
-| `Insufficient native balance: …` | Add ETH, BNB, or the chain's coin to the sending wallet. EVM native transfers only. |
-| `Insufficient token balance: …` or `Insufficient SOL balance: …` | Fund the sending wallet. |
+| `Insufficient native balance: …` | Add ETH, BNB, SOL, or the chain's coin to the sending wallet. Applies to native coin transfers, and to everything on Stellar and Bantu. |
+| `Insufficient token balance: …` | Fund the sending wallet. |
 | `… supports neither the configured forwarder nor EIP-3009` | The token or contract can't be used gaslessly. See [Which contracts work](/guides/wallet/evm#which-contracts-work). |
 | `A relayed call cannot carry native value; …` | Set `transaction.value` to `"0"`. Use a transfer to send native coins. |
 | `tokenAddress is required for a cNGN transfer` | Add the cNGN token address. |
@@ -208,6 +223,10 @@ A problem found before the transaction is recorded fails the request itself. Lat
 | `Wallet … does not sign any instruction in this transaction.` | Make your wallet a signer in the Solana transaction. |
 | `No active RPC config found for …` | The chain isn't available. [Check supported chains](/guides/wallet/overview#check-supported-chains). |
 | `Plan quota exceeded for wallet.hd.generate: …` | You've reached your plan's wallet limit. Upgrade to create more. |
+| `Plan quota exceeded for wallet.transaction.total: …` | You've reached your plan's [monthly transaction limit](/api-reference/wallet/overview#plan-limits). Upgrade, or wait for the reset date in the message. |
+
+Stellar and Bantu have a few errors of their own. See
+[Fix common errors](/guides/wallet/stellar#fix-common-errors).
 
 <Warning>
   If a failed transaction has a `txHash`, it did reach the network. Look it up with

@@ -1,6 +1,6 @@
 ---
 title: What you can do
-description: "Everything the Wallet API supports on EVM chains and Solana, who pays the gas, and how to create your first wallets."
+description: "Everything the Wallet API supports on EVM chains, Solana, Stellar, and Bantu, who pays the gas, and how to create your first wallets."
 icon: wallet
 ---
 
@@ -9,27 +9,30 @@ each operation with a payload you can copy.
 
 ## What's supported
 
-| Operation | EVM | Solana |
-|-----------|-----|--------|
-| [Create wallets](#create-wallets) | Yes | Yes |
-| Send a token | [Yes, gasless](/guides/wallet/evm#send-a-token) | [Yes, gasless](/guides/wallet/solana#send-a-token) |
-| Send cNGN | [Yes, gasless](/guides/wallet/evm#send-cngn) | Same as [any other token](/guides/wallet/solana#send-a-token) |
-| Send the native coin | [Yes, the sender pays gas](/guides/wallet/evm#send-a-native-coin) | [Yes, gasless](/guides/wallet/solana#send-sol) |
-| Sign and broadcast your own transaction | [Supported contracts](/guides/wallet/evm#call-a-contract) | [Yes](/guides/wallet/solana#sign-and-broadcast-your-own-transaction) |
-| [Track the result](/guides/wallet/track-transactions) by polling or webhook | Yes | Yes |
+| Operation | EVM | Solana | Stellar and Bantu |
+|-----------|-----|--------|-------------------|
+| [Create wallets](#create-wallets) | Yes | Yes | Yes |
+| Send a token | [Yes, gasless](/guides/wallet/evm#send-a-token) | [Yes, gasless](/guides/wallet/solana#send-a-token) | [Yes, the sender pays the fee](/guides/wallet/stellar#send-a-token) |
+| Send cNGN | [Yes, gasless](/guides/wallet/evm#send-cngn) | Same as [any other token](/guides/wallet/solana#send-a-token) | Same as [any other token](/guides/wallet/stellar#send-a-token) |
+| Send the native coin | [Yes, the sender pays gas](/guides/wallet/evm#send-a-native-coin) | [Yes, the sender pays the fee](/guides/wallet/solana#send-sol) | [Yes, the sender pays the fee](/guides/wallet/stellar#send-xlm-or-xbn) |
+| Sign and broadcast your own transaction | [Supported contracts](/guides/wallet/evm#call-a-contract) | [Yes](/guides/wallet/solana#sign-and-broadcast-your-own-transaction) | [Yes, your wallet pays the fee](/guides/wallet/stellar#sign-and-broadcast-your-own-transaction) |
+| [Track the result](/guides/wallet/track-transactions) by polling or webhook | Yes | Yes | Yes |
 
 ## Who pays the gas
 
 "Gasless" means your wallet doesn't need ETH, BNB, or SOL for fees. A platform wallet, called a
 paymaster, pays the network. On mainnet, the cost is then taken from your USD balance.
 
+Stellar and Bantu have no paymaster, so your wallet always pays there.
+
 | Transaction | Who pays the network | Your cost on mainnet | Your cost on testnet |
 |-------------|----------------------|----------------------|----------------------|
 | EVM token transfer or contract call | Paymaster | Gas, from your USD balance | Free |
-| EVM native coin transfer | **Your sending wallet** | Gas, from the wallet's own coin | Gas, from the wallet's own test coin |
-| Any Solana transaction | Paymaster | Fee plus any [token account rent](/guides/wallet/solana#token-account-rent), from your USD balance | Free |
+| Native coin transfer, on EVM or Solana | **Your sending wallet** | Gas, from the wallet's own coin | Gas, from the wallet's own test coin |
+| Solana token transfer, or a transaction you sign | Paymaster | Fee plus any [token account rent](/guides/wallet/solana#token-account-rent), from your USD balance | Free |
+| Anything on Stellar or Bantu, including tokens | **Your sending wallet** | Fee, from the wallet's own XLM or XBN | Fee, from the wallet's own test coin |
 
-On mainnet, the API sets aside an estimate before it broadcasts, then charges the actual cost. If
+For sponsored transactions on mainnet, the API sets aside an estimate before it broadcasts, then charges the actual cost. If
 your USD balance can't cover the estimate, nothing is sent.
 
 Check your balance with [Get balance](/api-reference/wallet/get-balance). To add funds, see
@@ -37,15 +40,16 @@ Check your balance with [Get balance](/api-reference/wallet/get-balance). To add
 
 ## Before you start
 
-You need an [access token](/getting-started/authentication) and a plan that grants the
-`wallet.hd.generate` capability, which covers every Wallet endpoint.
+You need an [access token](/getting-started/authentication) and a Wallet plan. Your plan limits how
+many wallets you can create, and how many mainnet transactions you can send each month. See
+[Plan limits](/api-reference/wallet/overview#plan-limits).
 
 Every `POST` in this section also needs a unique `Idempotency-Key` header, so a retry never runs
 twice. See [Idempotency](/getting-started/conventions#idempotency).
 
 <Tip>
   Build on testnet first: Base Sepolia (`chainId: 84532`) for EVM, or `network: "TESTNET"` for
-  Solana, which uses Solana devnet.
+  Solana (devnet), Stellar, and Bantu.
 </Tip>
 
 ## Create wallets
@@ -68,11 +72,27 @@ curl -X POST https://api.convexity.tools/v1/wallet/hd/generate \
   -H "Idempotency-Key: 8f5d1c9e-2f7b-4a77-8a36-4b1f0f6d7e22" \
   -d '{ "chainType": "SOLANA", "purpose": "deposit" }'
 ```
+
+```bash Stellar
+curl -X POST https://api.convexity.tools/v1/wallet/hd/generate \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 2c7e4b18-93ad-4c6f-b0d5-7a1e8f3c5d40" \
+  -d '{ "chainType": "XLM", "purpose": "deposit" }'
+```
+
+```bash Bantu
+curl -X POST https://api.convexity.tools/v1/wallet/hd/generate \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: d41f9a6c-5e82-4b37-8c19-0f6b2e7a4d95" \
+  -d '{ "chainType": "XBN", "purpose": "deposit" }'
+```
 </CodeGroup>
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `chainType` | Yes | `EVM` or `SOLANA`. |
+| `chainType` | Yes | `EVM`, `SOLANA`, `XLM` (Stellar), or `XBN` (Bantu). |
 | `purpose` | No | `deposit`, `withdrawal`, `custody`, or `general`. Defaults to `general`. |
 
 Each request creates one wallet. The response returns its address and `addressIndex`:
@@ -93,6 +113,8 @@ Each request creates one wallet. The response returns its address and `addressIn
   wallets.
 - **One EVM wallet works on every supported EVM chain.** You pick the chain with `chainId` when
   you send.
+- **A new Stellar or Bantu wallet needs funding** before it can send or hold tokens. See
+  [Fund a new wallet](/guides/wallet/stellar#fund-a-new-wallet).
 
 Each wallet you create counts toward your plan's wallet limit. Going over it returns `429`.
 
@@ -115,19 +137,23 @@ the `chainId` to use for each EVM chain:
   "message": "Supported chains retrieved",
   "data": [
     { "chainType": "EVM", "name": "Base Mainnet", "chainId": 8453, "network": "MAINNET", "explorerUrl": "https://basescan.org" },
-    { "chainType": "SOLANA", "name": "Solana Mainnet", "chainId": null, "network": "MAINNET", "explorerUrl": "https://solscan.io" }
+    { "chainType": "SOLANA", "name": "Solana Mainnet", "chainId": null, "network": "MAINNET", "explorerUrl": "https://solscan.io" },
+    { "chainType": "XLM", "name": "Stellar Mainnet", "chainId": null, "network": "MAINNET", "explorerUrl": "https://stellar.expert/explorer/public" }
   ]
 }
 ```
 
 ## Next steps
 
-<CardGroup cols={3}>
+<CardGroup cols={2}>
   <Card title="EVM" icon="ethereum" href="/guides/wallet/evm">
     Send tokens, cNGN, and native coins, or call a contract.
   </Card>
   <Card title="Solana" icon="bolt" href="/guides/wallet/solana">
     Send SPL tokens and SOL, or sign your own transaction.
+  </Card>
+  <Card title="Stellar and Bantu" icon="star" href="/guides/wallet/stellar">
+    Fund a wallet, send XLM, XBN, and tokens, or add a trustline.
   </Card>
   <Card title="Track transactions" icon="magnifying-glass" href="/guides/wallet/track-transactions">
     Get the result and handle failures.
