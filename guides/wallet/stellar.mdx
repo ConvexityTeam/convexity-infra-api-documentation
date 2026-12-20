@@ -18,7 +18,8 @@ transactions go to
 Neither chain has a `chainId`. Choose the network with `network`: `MAINNET` (default) or `TESTNET`.
 
 <Note>
-  The [TypeScript SDK](/sdk) doesn't support `XLM`, `XBN`, or `memo` yet. Call the API directly.
+  The [TypeScript SDK](/sdk) supports Stellar and Bantu from version 0.7.0. Pass the same fields to
+  `client.wallet.initiateTransfer` and `client.wallet.signTransaction`.
 </Note>
 
 <Warning>
