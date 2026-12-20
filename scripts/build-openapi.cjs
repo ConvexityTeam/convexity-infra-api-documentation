@@ -322,7 +322,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'generateWallets',
     summary: 'Generate wallets',
-    description: 'Derives one or more new addresses on the business HD tree. Each key is generated inside the HSM and never leaves it unencrypted; the response contains addresses only (see [Key custody](/api-reference/wallet/overview#key-custody)). Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).',
+    description: 'Derives one new address on the business HD tree. The key is generated inside the HSM and never leaves it unencrypted; the response contains the address only (see [Key custody](/api-reference/wallet/overview#key-custody)). Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
@@ -330,8 +330,7 @@ const OVERRIDES = {
         required: ['chainType'],
         properties: {
           chainType: CHAIN_TYPE,
-          count: { type: 'integer', minimum: 1, maximum: 100, default: 1, description: 'How many wallets to create.' },
-          purpose: { type: 'string', enum: ['deposit', 'withdrawal', 'custody', 'general'], default: 'general', description: 'Logical tag for the addresses.' },
+          purpose: { type: 'string', enum: ['deposit', 'withdrawal', 'custody', 'general'], default: 'general', description: 'Logical tag for the address.' },
         },
       },
     },
@@ -589,14 +588,14 @@ const OVERRIDES = {
     tag: 'Indexer',
     operationId: 'listEventCatalog',
     summary: 'List event catalog',
-    description: 'Returns the catalog of subscribable event keys. Requires `indexer.subscription.list`.',
+    description: 'Returns the catalog of subscribable event keys. Requires `indexer.subscribe.evm`.',
     params: [{ name: 'family', in: 'query', schema: { type: 'string', enum: ['EVM', 'SOL'] }, description: 'Filter by family. Omit for all families.' }],
   },
   'POST /v1/indexer/subscriptions': {
     tag: 'Indexer',
     operationId: 'createSubscription',
     summary: 'Create subscription',
-    description: 'Creates a subscription that streams decoded events for a contract to your webhook. Requires the network\'s subscribe capability (e.g. `indexer.subscribe.evm`). The response includes `signingSecret` **only on creation**; store it securely.',
+    description: 'Creates a subscription that streams decoded events for a contract to your webhook. Requires `indexer.subscribe.evm`, whatever the network. Returns `429` if your plan\'s subscription limit is reached. The response includes `signingSecret` **only on creation**; store it securely.',
     requestBody: {
       schema: {
         type: 'object',
@@ -614,7 +613,7 @@ const OVERRIDES = {
     tag: 'Indexer',
     operationId: 'listIndexerSubscriptions',
     summary: 'List subscriptions',
-    description: "Lists the project's subscriptions. Requires `indexer.subscription.list`.",
+    description: "Lists the project's subscriptions. Requires `indexer.subscribe.evm`.",
     params: [
       { name: 'page', in: 'query', schema: { type: 'integer', default: 1 }, description: 'Page number.' },
       { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 }, description: 'Page size (max 200).' },
@@ -624,14 +623,14 @@ const OVERRIDES = {
     tag: 'Indexer',
     operationId: 'getIndexerSubscription',
     summary: 'Get subscription',
-    description: 'Fetches one subscription. Requires `indexer.subscription.read`.',
+    description: 'Fetches one subscription. Requires `indexer.subscribe.evm`.',
     params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
   },
   'PATCH /v1/indexer/subscriptions/{id}': {
     tag: 'Indexer',
     operationId: 'updateIndexerSubscription',
     summary: 'Update subscription',
-    description: "Updates a subscription's webhook, events, or status. At least one field is required. Requires `indexer.subscription.update`.",
+    description: "Updates a subscription's webhook, events, or status. At least one field is required. Requires `indexer.subscribe.evm`.",
     params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
     requestBody: {
       schema: {
@@ -649,14 +648,14 @@ const OVERRIDES = {
     tag: 'Indexer',
     operationId: 'rotateSigningSecret',
     summary: 'Rotate signing secret',
-    description: 'Generates a new signing secret and invalidates the old one. Requires `indexer.subscription.rotate_secret`. The response includes the new `signingSecret` once.',
+    description: 'Generates a new signing secret and invalidates the old one. Requires `indexer.subscribe.evm`. The response includes the new `signingSecret` once.',
     params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
   },
   'DELETE /v1/indexer/subscriptions/{id}': {
     tag: 'Indexer',
     operationId: 'deleteIndexerSubscription',
     summary: 'Delete subscription',
-    description: 'Soft-deletes a subscription (sets `status` to `deleted`; deliveries stop). Requires `indexer.subscription.delete`.',
+    description: 'Soft-deletes a subscription (sets `status` to `deleted`; deliveries stop). Requires `indexer.subscribe.evm`.',
     params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Subscription id.' }],
   },
 

@@ -4,6 +4,19 @@ description: "Notable changes and additions to the Convexity Infra API."
 icon: clock-rotate-left
 ---
 
+<Update label="December 20, 2026" description="Blockchain Events">
+  ## One capability for Blockchain Events
+
+  - **One capability**: `indexer.subscribe.evm` now covers every Blockchain Events endpoint, on
+    every network, including Solana.
+  - **Plan limits**: plans now limit only how many subscriptions you can have. Paused subscriptions
+    count, and deleted ones don't. See [Capabilities](/guides/indexer-webhooks#capabilities).
+
+  **Breaking change:** if you request tokens with a `scope` that lists only old capabilities, such
+  as `indexer.subscription.read`, requests return `403`. Use `indexer.subscribe.evm`, or leave out
+  `scope`.
+</Update>
+
 <Update label="December 20, 2026" description="Wallet">
   ## Native EVM transfers, simpler capabilities, and new guides
 
@@ -23,6 +36,8 @@ icon: clock-rotate-left
 
   - On EVM, [Sign and broadcast](/api-reference/wallet/sign-and-broadcast-transaction) returns
     `400` if `transaction.value` isn't `"0"`.
+  - If you request tokens with a `scope` that lists only old capabilities, such as
+    `wallet.transfer.create`, requests return `403`. Use `wallet.hd.generate`, or leave out `scope`.
   - A transfer with `cNGN: true` returns `400` without a `tokenAddress`. Some of our earlier
     examples left it out: check your integration.
 </Update>

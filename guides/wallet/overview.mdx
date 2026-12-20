@@ -58,7 +58,7 @@ curl -X POST https://api.convexity.tools/v1/wallet/hd/generate \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 5b0f6a52-6d0e-4f0b-9d55-0c6c2c8f3a11" \
-  -d '{ "chainType": "EVM", "count": 2, "purpose": "deposit" }'
+  -d '{ "chainType": "EVM", "purpose": "deposit" }'
 ```
 
 ```bash Solana
@@ -66,25 +66,23 @@ curl -X POST https://api.convexity.tools/v1/wallet/hd/generate \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 8f5d1c9e-2f7b-4a77-8a36-4b1f0f6d7e22" \
-  -d '{ "chainType": "SOLANA", "count": 2, "purpose": "deposit" }'
+  -d '{ "chainType": "SOLANA", "purpose": "deposit" }'
 ```
 </CodeGroup>
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `chainType` | Yes | `EVM` or `SOLANA`. |
-| `count` | No | How many to create, from 1 to 100. Defaults to `1`. |
 | `purpose` | No | `deposit`, `withdrawal`, `custody`, or `general`. Defaults to `general`. |
 
-The response lists each new address and its `addressIndex`:
+Each request creates one wallet. The response returns its address and `addressIndex`:
 
 ```json
 {
   "status": true,
   "message": "Wallets generated successfully",
   "data": [
-    { "address": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F", "chainType": "EVM", "isActive": true, "addressIndex": 10 },
-    { "address": "0x9e1d5B0F3aA4C2e88b7B1c2D3E4F5a6B7c8D9e0F", "chainType": "EVM", "isActive": true, "addressIndex": 11 }
+    { "address": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F", "chainType": "EVM", "isActive": true, "addressIndex": 10 }
   ]
 }
 ```

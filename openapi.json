@@ -653,7 +653,7 @@
         ],
         "summary": "Create subscription",
         "operationId": "createSubscription",
-        "description": "Creates a subscription that streams decoded events for a contract to your webhook. Requires the network's subscribe capability (e.g. `indexer.subscribe.evm`). The response includes `signingSecret` **only on creation**; store it securely.",
+        "description": "Creates a subscription that streams decoded events for a contract to your webhook. Requires `indexer.subscribe.evm`, whatever the network. Returns `429` if your plan's subscription limit is reached. The response includes `signingSecret` **only on creation**; store it securely.",
         "requestBody": {
           "required": true,
           "content": {
@@ -839,7 +839,7 @@
         ],
         "summary": "List subscriptions",
         "operationId": "listIndexerSubscriptions",
-        "description": "Lists the project's subscriptions. Requires `indexer.subscription.list`.",
+        "description": "Lists the project's subscriptions. Requires `indexer.subscribe.evm`.",
         "parameters": [
           {
             "name": "page",
@@ -983,7 +983,7 @@
         ],
         "summary": "Get subscription",
         "operationId": "getIndexerSubscription",
-        "description": "Fetches one subscription. Requires `indexer.subscription.read`.",
+        "description": "Fetches one subscription. Requires `indexer.subscribe.evm`.",
         "parameters": [
           {
             "name": "id",
@@ -1120,7 +1120,7 @@
         ],
         "summary": "Update subscription",
         "operationId": "updateIndexerSubscription",
-        "description": "Updates a subscription's webhook, events, or status. At least one field is required. Requires `indexer.subscription.update`.",
+        "description": "Updates a subscription's webhook, events, or status. At least one field is required. Requires `indexer.subscribe.evm`.",
         "parameters": [
           {
             "name": "id",
@@ -1313,7 +1313,7 @@
         ],
         "summary": "Delete subscription",
         "operationId": "deleteIndexerSubscription",
-        "description": "Soft-deletes a subscription (sets `status` to `deleted`; deliveries stop). Requires `indexer.subscription.delete`.",
+        "description": "Soft-deletes a subscription (sets `status` to `deleted`; deliveries stop). Requires `indexer.subscribe.evm`.",
         "parameters": [
           {
             "name": "id",
@@ -1452,7 +1452,7 @@
         ],
         "summary": "Rotate signing secret",
         "operationId": "rotateSigningSecret",
-        "description": "Generates a new signing secret and invalidates the old one. Requires `indexer.subscription.rotate_secret`. The response includes the new `signingSecret` once.",
+        "description": "Generates a new signing secret and invalidates the old one. Requires `indexer.subscribe.evm`. The response includes the new `signingSecret` once.",
         "parameters": [
           {
             "name": "id",
@@ -1593,7 +1593,7 @@
         ],
         "summary": "List event catalog",
         "operationId": "listEventCatalog",
-        "description": "Returns the catalog of subscribable event keys. Requires `indexer.subscription.list`.",
+        "description": "Returns the catalog of subscribable event keys. Requires `indexer.subscribe.evm`.",
         "parameters": [
           {
             "name": "family",
@@ -1725,7 +1725,7 @@
         ],
         "summary": "Generate wallets",
         "operationId": "generateWallets",
-        "description": "Derives one or more new addresses on the business HD tree. Each key is generated inside the HSM and never leaves it unencrypted; the response contains addresses only (see [Key custody](/api-reference/wallet/overview#key-custody)). Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).",
+        "description": "Derives one new address on the business HD tree. The key is generated inside the HSM and never leaves it unencrypted; the response contains the address only (see [Key custody](/api-reference/wallet/overview#key-custody)). Requires the `wallet.hd.generate` capability and an `Idempotency-Key` header. See [Idempotency](/getting-started/conventions#idempotency).",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -1755,13 +1755,6 @@
                       "SOLANA"
                     ]
                   },
-                  "count": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 100,
-                    "default": 1,
-                    "description": "How many wallets to create."
-                  },
                   "purpose": {
                     "type": "string",
                     "enum": [
@@ -1771,7 +1764,7 @@
                       "general"
                     ],
                     "default": "general",
-                    "description": "Logical tag for the addresses."
+                    "description": "Logical tag for the address."
                   }
                 }
               },
