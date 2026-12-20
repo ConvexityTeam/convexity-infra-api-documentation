@@ -18,38 +18,13 @@ Wallets belong to the business in your token. Using another business's wallet re
 
 Wallet plans include both.
 
-## Plan limits
-
-Limits apply to each project:
-
-| Limit | Free | Pro | Enterprise |
-|-------|------|-----|------------|
-| Wallets created, in total | 50 | 10,000 | Unlimited |
-| Mainnet transactions per month | 100 | 20,000 | Unlimited |
-
-Transfers and signed transactions share the monthly limit. It resets on the 1st of each month at
-00:00 UTC.
-
-- **Counted**: every mainnet transaction that gets a transaction `id`, even if it later fails.
-- **Not counted**: testnet transactions, requests rejected before they get an `id`, and
-  [idempotent replays](/getting-started/conventions#idempotency).
-
-Past a limit, the request returns `429` and nothing is sent:
-
-```json
-{
-  "status": false,
-  "message": "Plan quota exceeded for wallet.transaction.total: limit 100 (monthly, resets 2027-01-01 UTC), current usage 100. Upgrade your plan to continue."
-}
-```
-
 ## Key custody
 
 You never handle private keys. They are generated and used inside a hardware security module
 (HSM), and no API response contains one.
 
 - **Your wallets**: each key is stored encrypted, and only the HSM can decrypt it. The HSM
-  decrypts it to sign, then discards it. The HSM doesn't limit how many wallets you can create; your plan does.
+  decrypts it to sign, then discards it.
 - **Paymasters**: the platform wallets that pay gas on sponsored transactions keep their keys
   permanently inside the HSM.
 

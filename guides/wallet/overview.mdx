@@ -40,9 +40,7 @@ Check your balance with [Get balance](/api-reference/wallet/get-balance). To add
 
 ## Before you start
 
-You need an [access token](/getting-started/authentication) and a Wallet plan. Your plan limits how
-many wallets you can create, and how many mainnet transactions you can send each month. See
-[Plan limits](/api-reference/wallet/overview#plan-limits).
+You need an [access token](/getting-started/authentication) and a Wallet plan.
 
 Every `POST` in this section also needs a unique `Idempotency-Key` header, so a retry never runs
 twice. See [Idempotency](/getting-started/conventions#idempotency).
@@ -115,8 +113,6 @@ Each request creates one wallet. The response returns its address and `addressIn
   you send.
 - **A new Stellar or Bantu wallet needs funding** before it can send or hold tokens. See
   [Fund a new wallet](/guides/wallet/stellar#fund-a-new-wallet).
-
-Each wallet you create counts toward your plan's wallet limit. Going over it returns `429`.
 
 ## Find a wallet
 

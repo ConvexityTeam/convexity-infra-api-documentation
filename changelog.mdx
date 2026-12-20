@@ -5,17 +5,13 @@ icon: clock-rotate-left
 ---
 
 <Update label="December 20, 2026" description="Wallet">
-  ## Stellar and Bantu, monthly transaction limits, and SOL fees
+  ## Stellar and Bantu, and SOL fees
 
   - **Stellar and Bantu**: create wallets, send XLM, XBN, and tokens, and sign your own
     transactions, with `chainType` set to `XLM` or `XBN`. The sending wallet always pays the fee.
     See [Stellar and Bantu transactions](/guides/wallet/stellar).
   - **Memos**: [Initiate transfer](/api-reference/wallet/initiate-transfer) accepts `memo` and
     `memoType` on Stellar and Bantu, which exchanges often need.
-  - **Monthly limit**: plans now limit how many mainnet transactions a project can send each month:
-    100 on Free, 20,000 on Pro, and unlimited on Enterprise. Transfers and signed transactions both
-    count, including failed ones. Testnet is free of this limit. See
-    [Plan limits](/api-reference/wallet/overview#plan-limits).
 
   **Breaking changes:**
 
@@ -33,8 +29,6 @@ icon: clock-rotate-left
 
   - **One capability**: `indexer.subscribe.evm` now covers every Blockchain Events endpoint, on
     every network, including Solana.
-  - **Plan limits**: plans now limit only how many subscriptions you can have. Paused subscriptions
-    count, and deleted ones don't. See [Capabilities](/guides/indexer-webhooks#capabilities).
 
   **Breaking change:** if you request tokens with a `scope` that lists only old capabilities, such
   as `indexer.subscription.read`, requests return `403`. Use `indexer.subscribe.evm`, or leave out
@@ -48,8 +42,7 @@ icon: clock-rotate-left
     [Initiate transfer](/api-reference/wallet/initiate-transfer). The sending wallet pays its own
     gas. These requests used to fail. See
     [Send a native coin](/guides/wallet/evm#send-a-native-coin).
-  - **One capability**: `wallet.hd.generate` now covers every Wallet endpoint. Plans limit how many
-    wallets you can create.
+  - **One capability**: `wallet.hd.generate` now covers every Wallet endpoint.
   - **Solana token account rent**: on
     [Sign and broadcast](/api-reference/wallet/sign-and-broadcast-transaction), the paymaster now
     pays to open token accounts. On mainnet it's charged to your USD balance with the fee. See
