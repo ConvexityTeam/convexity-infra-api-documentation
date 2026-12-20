@@ -2988,7 +2988,7 @@
                         {
                           "key": "network",
                           "value": "BASE",
-                          "description": "Optional. `ATC|BSC|ETH|BASE|POL|SOL|LISK`."
+                          "description": "Optional. `ATC|BSC|ETH|BASE|POL|SOL`."
                         },
                         {
                           "key": "page",

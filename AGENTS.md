@@ -26,7 +26,7 @@
 - **upgrade**: a paid→paid plan change within the same product; always described as
   **prorated**. The old subscription is "superseded"/"cancelled", never "deleted".
 - **business** owns **projects**; tokens carry both. Endpoints are project-scoped unless noted.
-- Service names: **Auth-Edge**, **Wallet**, **Tokenization**, **Blockchain Events** (not
+- Service names: **Issue token** (not "Auth-Edge"), **Wallet**, **Tokenization**, **Blockchain Events** (not
   "indexer" in prose; the URL path is `/v1/indexer`), **Payments**, **Products**,
   **Subscriptions**.
 

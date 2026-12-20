@@ -3,7 +3,7 @@
   "info": {
     "title": "Convexity Infra API",
     "version": "1.0.0",
-    "description": "REST API reference for Convexity Infra: the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token minted by Auth-Edge.",
+    "description": "REST API reference for Convexity Infra: the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token.",
     "contact": {
       "name": "Convexity Infra",
       "url": "https://withconvexity.com",
@@ -23,8 +23,8 @@
   ],
   "tags": [
     {
-      "name": "Auth-Edge",
-      "description": "OAuth 2.0 token issuance. Exchange a project API key for a short-lived bearer token that authorizes every other Infra API call."
+      "name": "Issue token",
+      "description": "Exchange a project API key for a short-lived bearer token that authorizes every other Infra API call."
     },
     {
       "name": "Projects",
@@ -59,7 +59,7 @@
     "/v1/oauth/token": {
       "post": {
         "tags": [
-          "Auth-Edge"
+          "Issue token"
         ],
         "summary": "Generate token",
         "operationId": "generateToken",
@@ -674,8 +674,7 @@
                       "ETH",
                       "BASE",
                       "POL",
-                      "SOL",
-                      "LISK"
+                      "SOL"
                     ]
                   },
                   "contractAddress": {
@@ -5671,7 +5670,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "OAuth 2.0 access token from Auth-Edge."
+        "description": "OAuth 2.0 access token from `POST /v1/oauth/token`."
       },
       "basicAuth": {
         "type": "http",

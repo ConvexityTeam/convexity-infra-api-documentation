@@ -80,10 +80,10 @@
         "icon": "code",
         "groups": [
           {
-            "group": "Auth-Edge",
+            "group": "Issue token",
             "pages": [
-              "api-reference/auth-edge/overview",
-              "api-reference/auth-edge/generate-token"
+              "api-reference/issue-token/overview",
+              "api-reference/issue-token/generate-token"
             ]
           },
           {
@@ -190,7 +190,9 @@
     "suggestEdit": true
   },
   "redirects": [
-    { "source": "/reference/auth-edge", "destination": "/api-reference/auth-edge/generate-token" },
+    { "source": "/reference/auth-edge", "destination": "/api-reference/issue-token/generate-token" },
+    { "source": "/api-reference/auth-edge/overview", "destination": "/api-reference/issue-token/overview" },
+    { "source": "/api-reference/auth-edge/generate-token", "destination": "/api-reference/issue-token/generate-token" },
     { "source": "/reference/projects", "destination": "/api-reference/projects/regenerate-api-keys" },
     { "source": "/reference/payments", "destination": "/api-reference/payments/list-project-payments" },
     { "source": "/reference/products", "destination": "/api-reference/products/list-products" },

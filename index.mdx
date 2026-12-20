@@ -33,7 +33,7 @@ Every service uses the same bearer token, response envelope, and error format.
 ## Supporting services
 
 <CardGroup cols={2}>
-  <Card title="Auth-Edge" icon="key" href="/api-reference/auth-edge/overview">
+  <Card title="Issue token" icon="key" href="/api-reference/issue-token/overview">
     Exchange an API key for a short-lived OAuth 2.0 access token.
   </Card>
   <Card title="Projects" icon="gear" href="/api-reference/projects/overview">
@@ -60,7 +60,7 @@ Every service uses the same bearer token, response envelope, and error format.
   </Step>
   <Step title="Get an access token">
     Exchange the key for a bearer token with
-    [Generate token](/api-reference/auth-edge/generate-token).
+    [Generate token](/api-reference/issue-token/generate-token).
   </Step>
   <Step title="Call an endpoint">
     Send `Authorization: Bearer <access_token>` on every request.

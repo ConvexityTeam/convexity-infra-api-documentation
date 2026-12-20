@@ -61,7 +61,7 @@ const CODE_TEXT = {
 };
 
 const CHAIN_TYPE = { type: 'string', enum: ['EVM', 'SOLANA', 'XLM', 'XBN'], description: '`XLM` is Stellar, and `XBN` is Bantu.' };
-const NETWORKS = ['ATC', 'BSC', 'ETH', 'BASE', 'POL', 'SOL', 'LISK'];
+const NETWORKS = ['ATC', 'BSC', 'ETH', 'BASE', 'POL', 'SOL'];
 
 // Required on value-moving wallet operations (transfer, sign) to make retries safe.
 const IDEMPOTENCY_KEY = {
@@ -79,7 +79,7 @@ const IDEMPOTENCY_KEY = {
 // ---------------------------------------------------------------------------
 const OVERRIDES = {
   'POST /v1/oauth/token': {
-    tag: 'Auth-Edge',
+    tag: 'Issue token',
     operationId: 'generateToken',
     summary: 'Generate token',
     description: 'Exchange a project API key for a short-lived OAuth 2.0 bearer token using the `client_credentials` grant. No `Authorization` header is required; supply the API key as `client_secret` in the request body.',
@@ -946,7 +946,7 @@ const OVERRIDES = {
 };
 
 const TAGS = [
-  { name: 'Auth-Edge', description: 'OAuth 2.0 token issuance. Exchange a project API key for a short-lived bearer token that authorizes every other Infra API call.' },
+  { name: 'Issue token', description: 'Exchange a project API key for a short-lived bearer token that authorizes every other Infra API call.' },
   { name: 'Projects', description: 'Manage the calling project itself: regenerate its secret API key and control which IP addresses may authenticate with it.' },
   { name: 'Payments', description: 'List project and subscription payments, and create deposit accounts for wallet top-ups and subscriptions.' },
   { name: 'Products', description: 'Browse the products and capabilities available to your project. Each product maps to a plan and a set of capability keys.' },
@@ -1145,7 +1145,7 @@ const spec = {
     title: 'Convexity Infra API',
     version: '1.0.0',
     description:
-      'REST API reference for Convexity Infra: the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token minted by Auth-Edge.',
+      'REST API reference for Convexity Infra: the backend services your business integrates to build and operate on-chain products. Every response is wrapped in a `{ status, message, data }` envelope and authorized with an OAuth 2.0 bearer token.',
     contact: { name: 'Convexity Infra', url: 'https://withconvexity.com', email: 'infra@withconvexity.com' },
   },
   servers: SERVERS,
@@ -1154,7 +1154,7 @@ const spec = {
   paths,
   components: {
     securitySchemes: {
-      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'OAuth 2.0 access token from Auth-Edge.' },
+      bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'OAuth 2.0 access token from `POST /v1/oauth/token`.' },
       basicAuth: { type: 'http', scheme: 'basic', description: 'Project API key as HTTP Basic credentials.' },
     },
   },
