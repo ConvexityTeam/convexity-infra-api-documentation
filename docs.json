@@ -177,13 +177,6 @@
       }
     ]
   },
-  "navbar": {
-    "primary": {
-      "type": "button",
-      "label": "Request access",
-      "href": "mailto:infra@withconvexity.com"
-    }
-  },
   "footer": {
     "socials": {
       "website": "https://withconvexity.com"
