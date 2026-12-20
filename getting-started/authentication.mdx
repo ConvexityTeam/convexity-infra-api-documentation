@@ -103,7 +103,7 @@ Two things decide what a token can do:
 - **Scopes** are what you ask for. Pass `scope` when you request a token to limit it (for
   example `indexer:read`).
 - **Capabilities** are what your plan grants. Each Wallet, Tokenization, and Blockchain
-  Events endpoint requires one, such as `wallet.transfer.create`. Without it you get
+  Events endpoint requires one, such as `wallet.hd.generate`. Without it you get
   `403: Capability <capability> not granted`.
 
 Each service lists its capabilities: [Wallet](/api-reference/wallet/overview#capabilities),

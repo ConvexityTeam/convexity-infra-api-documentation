@@ -1,0 +1,218 @@
+---
+title: EVM transactions
+description: "Payloads for sending tokens, cNGN, and native coins, and for calling contracts on EVM chains."
+icon: ethereum
+---
+
+Transfers go to [Initiate transfer](/api-reference/wallet/initiate-transfer). Contract calls go to
+[Sign and broadcast transaction](/api-reference/wallet/sign-and-broadcast-transaction). Every EVM
+request needs a `chainId`.
+
+<Warning>
+  Leaving out `tokenAddress` sends the chain's **native coin**. A request meant to send `"150"`
+  USDC without it would try to send 150 ETH.
+</Warning>
+
+## Send a token
+
+`POST /v1/wallet/transaction`
+
+<CodeGroup>
+```json Mainnet
+{
+  "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+  "toAddress": "0x2222222222222222222222222222222222222222",
+  "amount": "150.00",
+  "chainType": "EVM",
+  "chainId": 8453,
+  "tokenAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+}
+```
+
+```json Testnet
+{
+  "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+  "toAddress": "0x2222222222222222222222222222222222222222",
+  "amount": "10",
+  "chainType": "EVM",
+  "chainId": 84532,
+  "tokenAddress": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+}
+```
+
+```json From an address index
+{
+  "fromAddress": 10,
+  "toAddress": "0x2222222222222222222222222222222222222222",
+  "amount": "150.00",
+  "chainType": "EVM",
+  "chainId": 8453,
+  "tokenAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+}
+```
+</CodeGroup>
+
+These examples send USDC on Base and Base Sepolia.
+
+- **Amounts are in whole tokens**: `"150.00"` is 150 USDC. The API applies the token's decimals.
+- **Token addresses differ per chain.** Using Base's USDC address on another chain fails.
+- **The token must support gasless transfers.** It must either implement EIP-3009, as USDC on Base
+  does, or trust the platform's ERC-2771 forwarder. With any other token, the transfer ends as
+  `FAILED`.
+
+## Send cNGN
+
+cNGN is sent like any other token, with its own address:
+
+<CodeGroup>
+```json Mainnet
+{
+  "fromAddress": 10,
+  "toAddress": "0x2222222222222222222222222222222222222222",
+  "amount": "25000",
+  "chainType": "EVM",
+  "chainId": 8453,
+  "tokenAddress": "0x46C85152bFe9f96829aA94755D9f915F9B10EF5F",
+  "cNGN": true
+}
+```
+
+```json Testnet
+{
+  "fromAddress": 10,
+  "toAddress": "0x2222222222222222222222222222222222222222",
+  "amount": "25000",
+  "chainType": "EVM",
+  "chainId": 84532,
+  "tokenAddress": "0x4C70eC5E9E13A9D70d1E74E7Ff5A61CDC5790506",
+  "cNGN": true
+}
+```
+</CodeGroup>
+
+`cNGN: true` is optional for cNGN addresses the platform already knows. If you set it, you must
+also send `tokenAddress`, or the request fails with `400`.
+
+## Send a native coin
+
+Leave out `tokenAddress` to send the chain's own coin, such as ETH on Base or BNB on BNB Smart
+Chain:
+
+<CodeGroup>
+```json ETH on Base
+{
+  "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+  "toAddress": "0x2222222222222222222222222222222222222222",
+  "amount": "0.05",
+  "chainType": "EVM",
+  "chainId": 8453
+}
+```
+
+```json BNB on BNB Smart Chain
+{
+  "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+  "toAddress": "0x2222222222222222222222222222222222222222",
+  "amount": "0.1",
+  "chainType": "EVM",
+  "chainId": 56
+}
+```
+
+```json ETH on Base Sepolia
+{
+  "fromAddress": 10,
+  "toAddress": "0x2222222222222222222222222222222222222222",
+  "amount": "0.0001",
+  "chainType": "EVM",
+  "chainId": 84532
+}
+```
+</CodeGroup>
+
+**The sending wallet pays its own gas**, even on testnet. It must hold the amount plus gas, and
+your USD balance isn't used. If it can't cover both, nothing is sent and you get
+`Insufficient native balance`.
+
+<Note>
+  You can't send a wallet's full balance, because some must be left for gas. Some networks, such
+  as Base, also charge a small extra data fee, so leave a little more than the gas estimate.
+</Note>
+
+## Call a contract
+
+To call a contract from your wallet, encode the call yourself and send it to
+`POST /v1/wallet/hd/sign`. The paymaster pays the gas.
+
+<CodeGroup>
+```json Contract call
+{
+  "chainType": "EVM",
+  "chainId": 84532,
+  "addressIndex": 10,
+  "transaction": {
+    "to": "0x3333333333333333333333333333333333333333",
+    "value": "0",
+    "data": "0x40c10f1900000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000056bc75e2d63100000"
+  }
+}
+```
+
+```json Token transfer
+{
+  "chainType": "EVM",
+  "chainId": 84532,
+  "addressIndex": 10,
+  "transaction": {
+    "to": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "value": "0",
+    "data": "0xa9059cbb00000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000000000989680"
+  }
+}
+```
+</CodeGroup>
+
+The first calls `mint(0x2222…, 100 tokens)` on a contract. The second calls
+`transfer(0x2222…, 10 USDC)`.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `addressIndex` | Yes | The wallet that signs. The contract sees it as the caller. |
+| `chainId` | Yes | The chain the contract is on. |
+| `transaction.to` | Yes | The contract address. |
+| `transaction.data` | Yes | The encoded call. |
+| `transaction.value` | No | Must be `"0"` if you send it. To send native coins, [use a transfer](#send-a-native-coin). |
+| `transaction.gasLimit` | No | Overrides the gas limit for your call. |
+
+### Encode the call
+
+```js
+import { Interface, parseUnits } from "ethers";
+
+const contract = new Interface(["function mint(address to, uint256 amount)"]);
+
+const data = contract.encodeFunctionData("mint", [
+  "0x2222222222222222222222222222222222222222",
+  parseUnits("100", 18), // use your token's decimals
+]);
+```
+
+Amounts inside `data` are in the token's **smallest unit**, unlike the `amount` in a transfer.
+
+### Which contracts work
+
+| Contract | What you can call |
+|----------|-------------------|
+| Trusts the platform's ERC-2771 forwarder | Any function |
+| Token that supports EIP-3009, such as USDC on Base | `transfer(address,uint256)` only |
+| Anything else | Nothing: returns `422` |
+
+To use your own contract, build it with ERC-2771 support (for example, OpenZeppelin's
+`ERC2771Context`) and [contact us](mailto:infra@withconvexity.com) for the forwarder address on
+your chain. Read the caller with `_msgSender()`, not `msg.sender`.
+
+## Get the result
+
+Both endpoints answer `202` with a `PENDING` transaction. See
+[Track transactions](/guides/wallet/track-transactions) to get the final status, or to wait for it
+in the same request.

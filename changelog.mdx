@@ -4,6 +4,29 @@ description: "Notable changes and additions to the Convexity Infra API."
 icon: clock-rotate-left
 ---
 
+<Update label="December 20, 2026" description="Wallet">
+  ## Native EVM transfers, simpler capabilities, and new guides
+
+  - **Send ETH, BNB, and other EVM native coins**: leave out `tokenAddress` on
+    [Initiate transfer](/api-reference/wallet/initiate-transfer). The sending wallet pays its own
+    gas. These requests used to fail. See
+    [Send a native coin](/guides/wallet/evm#send-a-native-coin).
+  - **One capability**: `wallet.hd.generate` now covers every Wallet endpoint. Plans limit how many
+    wallets you can create.
+  - **Solana token account rent**: on
+    [Sign and broadcast](/api-reference/wallet/sign-and-broadcast-transaction), the paymaster now
+    pays to open token accounts. On mainnet it's charged to your USD balance with the fee. See
+    [Token account rent](/guides/wallet/solana#token-account-rent).
+  - **New guides**: [payloads for EVM and Solana](/guides/wallet/overview).
+
+  **Breaking changes:**
+
+  - On EVM, [Sign and broadcast](/api-reference/wallet/sign-and-broadcast-transaction) returns
+    `400` if `transaction.value` isn't `"0"`.
+  - A transfer with `cNGN: true` returns `400` without a `tokenAddress`. Some of our earlier
+    examples left it out: check your integration.
+</Update>
+
 <Update label="December 19, 2026" description="Authentication">
   ## One secret API key per project
 

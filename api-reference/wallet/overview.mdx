@@ -4,7 +4,8 @@ description: "Create wallets, send transfers, sign and broadcast transactions, a
 ---
 
 The **Wallet** API creates HD wallets for your business and moves funds from them. Gas on
-mainnet transfers is paid from your USD balance.
+mainnet is charged to your USD balance, except for EVM native coin transfers, where the sending
+wallet pays its own gas. For ready-made payloads, see the [Wallet guides](/guides/wallet/overview).
 
 Wallets belong to the business in your token. Using another business's wallet returns `403`.
 
@@ -12,12 +13,7 @@ Wallets belong to the business in your token. Using another business's wallet re
 
 | Capability | Grants |
 |------------|--------|
-| `wallet.hd.generate` | Generate wallets. |
-| `wallet.hd.read` | List and read wallets. |
-| `wallet.hd.sign` | Sign and broadcast transactions. |
-| `wallet.transfer.create` | Initiate transfers. |
-| `wallet.transfer.read` | Read transactions and their history. |
-| `wallet.balance.read` | Read your USD balance. |
+| `wallet.hd.generate` | Every Wallet endpoint. Your plan sets how many wallets you can create. |
 
 ## Key custody
 
@@ -25,7 +21,7 @@ You never handle private keys. They are generated and used inside a hardware sec
 (HSM), and no API response contains one.
 
 - **Your wallets**: each key is stored encrypted, and only the HSM can decrypt it. The HSM
-  decrypts it to sign, then discards it. There's no limit on how many wallets you can create.
+  decrypts it to sign, then discards it. The HSM doesn't limit how many wallets you can create; your plan does.
 - **Paymasters**: the platform wallets that pay gas on sponsored transactions keep their keys
   permanently inside the HSM.
 
@@ -53,19 +49,21 @@ You never handle private keys. They are generated and used inside a hardware sec
 | `type` | `string` | e.g. `TRANSFER`. |
 | `chainType` | `string` | `EVM` or `SOLANA`. |
 | `network` | `string` | `MAINNET` or `TESTNET`. |
-| `chainId` | `integer` | Target chain id (e.g. `8453`). |
+| `chainId` | `integer \| null` | Target chain id (e.g. `8453`); `null` on Solana. |
 | `signerType` | `string` | e.g. `BUSINESS_HD`. |
 | `fromAddress` | `string` | Sending address. |
-| `addressIndex` | `integer` | HD index of the sender. |
-| `toAddress` | `string` | Recipient address. |
-| `amount` | `string` | Amount in the token's major unit, as a decimal string (e.g. `"150.00"` for 150 USDC). |
-| `tokenAddress` | `string \| null` | ERC-20 contract, or `null` for a native transfer. |
-| `data` | `string \| null` | Calldata (hex), if any. |
+| `addressIndex` | `integer \| null` | HD index of the sender. `null` if you sent a transfer by address. |
+| `toAddress` | `string \| null` | Recipient address, or the contract for a contract call. `null` for signed Solana transactions. |
+| `amount` | `string \| null` | Amount in the token's major unit, as a decimal string (e.g. `"150.00"` for 150 USDC). `null` for signed transactions. |
+| `valueUsd` | `string \| null` | USD value when the transfer was created. Set for cNGN and USDC on EVM; otherwise `null`. |
+| `tokenAddress` | `string \| null` | ERC-20 contract or Solana mint, or `null` for a native transfer. |
+| `data` | `string \| null` | Calldata (hex), or the base64 transaction on Solana, if any. |
 | `value` | `string \| null` | Native value, if any. |
 | `txHash` | `string \| null` | On-chain transaction hash; `null` until broadcast. |
 | `status` | `string` | `PENDING`, `PROCESSING`, `COMPLETED`, or `FAILED`. |
 | `gasUsed` | `string \| null` | Gas units consumed; set once mined (including on revert). |
-| `feeWei` | `string \| null` | Fee paid in the chain's smallest unit; set even on a mined-but-reverted transfer. |
+| `feeWei` | `string \| null` | Fee paid in the chain's smallest unit (lamports on Solana, including any token account rent); set even on a mined-but-reverted transfer. |
+| `explorerTxUrl` | `string \| null` | Link to the transaction on the block explorer. |
 | `error` | `string \| null` | Failure reason; present only when `status` is `FAILED`. |
 | `createdAt` | `string` | ISO 8601 UTC timestamp. |
 | `updatedAt` | `string` | ISO 8601 UTC timestamp. |
@@ -120,7 +118,7 @@ If you pass `webhookUrl`, the final transaction is sent there once it settles:
 
 `event` is one of `wallet.transfer.completed`, `wallet.transfer.failed`,
 `wallet.sign.completed`, or `wallet.sign.failed`. `data` is the full
-[transaction object](#the-transaction-object), plus `explorerTxUrl`.
+[transaction object](#the-transaction-object).
 
 - **Respond quickly**: return `2xx` within 10 seconds, before your own processing.
 - **Expect retries**: failed deliveries are retried 3 times, after 1s, 5s, and 15s.

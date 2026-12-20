@@ -5323,7 +5323,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.read not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -5590,7 +5590,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.read not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -5805,7 +5805,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.read not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -6154,7 +6154,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.read not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -6584,7 +6584,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.read not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -6938,7 +6938,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.sign not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -7275,7 +7275,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.deactivate not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -7939,7 +7939,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.transfer.create not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -8254,7 +8254,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.transfer.read not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -8560,7 +8560,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.transfer.read not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",
@@ -8778,7 +8778,7 @@
                     }
                   ],
                   "cookie": [],
-                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.balance.read not granted\"\n}"
+                  "body": "{\n  \"status\": false,\n  \"message\": \"Capability wallet.hd.generate not granted\"\n}"
                 },
                 {
                   "name": "402 Payment Required – no active subscription",

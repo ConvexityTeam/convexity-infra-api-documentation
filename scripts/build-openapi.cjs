@@ -330,7 +330,8 @@ const OVERRIDES = {
         required: ['chainType'],
         properties: {
           chainType: CHAIN_TYPE,
-          purpose: { type: 'string', description: 'Logical tag for the addresses (e.g. `deposit`).' },
+          count: { type: 'integer', minimum: 1, maximum: 100, default: 1, description: 'How many wallets to create.' },
+          purpose: { type: 'string', enum: ['deposit', 'withdrawal', 'custody', 'general'], default: 'general', description: 'Logical tag for the addresses.' },
         },
       },
     },
@@ -339,7 +340,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'listWallets',
     summary: 'List wallets',
-    description: 'Lists derived wallets for the business, with optional filters. Requires `wallet.hd.read`.',
+    description: 'Lists derived wallets for the business, with optional filters. Requires `wallet.hd.generate`.',
     params: [
       { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Filter by chain.' },
       { name: 'isActive', in: 'query', schema: { type: 'boolean' }, description: 'Filter by active state.' },
@@ -351,7 +352,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'getWalletByAddress',
     summary: 'Get wallet by address',
-    description: 'Fetches a single wallet by its on-chain address. Requires `wallet.hd.read`.',
+    description: 'Fetches a single wallet by its on-chain address. Requires `wallet.hd.generate`.',
     params: [
       { name: 'address', in: 'path', required: true, schema: { type: 'string' }, description: 'On-chain address.' },
       { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Disambiguate the chain.' },
@@ -361,7 +362,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'getWalletByAddressIndex',
     summary: 'Get wallet by address index',
-    description: 'Fetches a wallet by its HD `addressIndex`. Requires `wallet.hd.read`.',
+    description: 'Fetches a wallet by its HD `addressIndex`. Requires `wallet.hd.generate`.',
     params: [
       { name: 'addressIndex', in: 'path', required: true, schema: { type: 'integer' }, description: 'Non-negative address index.' },
       { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Chain to resolve the index on.' },
@@ -371,7 +372,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'signTransaction',
     summary: 'Sign and broadcast transaction',
-    description: 'Signs a transaction with one of your business wallets, pays the gas from a platform paymaster, and **broadcasts it on-chain**. Describe the call (`to`, `value`, `data`) and the API does the rest; the wallet needs no native token for gas.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open and get `200` with the broadcast result instead.\n\nRequires the `wallet.hd.sign` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.',
+    description: 'Signs a transaction with one of your business wallets, pays the gas from a platform paymaster, and **broadcasts it on-chain**. On EVM, describe the call (`to`, `data`). On Solana, send a base64 transaction. The wallet needs no native coin for gas. See the payloads for [EVM](/guides/wallet/evm#call-a-contract) and [Solana](/guides/wallet/solana#sign-and-broadcast-your-own-transaction).\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open and get `200` with the broadcast result instead.\n\nRequires the `wallet.hd.generate` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
@@ -381,15 +382,23 @@ const OVERRIDES = {
           chainType: CHAIN_TYPE,
           addressIndex: { type: 'integer', description: 'HD index of the signing wallet.' },
           chainId: { type: 'integer', description: 'Target chain id (e.g. `8453`). Required for EVM.' },
-          network: { type: 'string', enum: ['MAINNET', 'TESTNET'] },
+          network: { type: 'string', enum: ['MAINNET', 'TESTNET'], default: 'MAINNET', description: 'Solana only. `TESTNET` is Solana devnet. EVM uses `chainId` instead.' },
           transaction: {
-            type: 'object',
-            required: ['to'],
-            properties: {
-              to: { type: 'string', description: 'Recipient address.' },
-              value: { type: 'string', description: 'Native value in smallest unit.' },
-              data: { type: 'string', description: 'Calldata (hex).' },
-            },
+            description: 'EVM: an object describing the call. Solana: a base64-encoded serialized transaction.',
+            oneOf: [
+              {
+                type: 'object',
+                title: 'EVM',
+                required: ['to', 'data'],
+                properties: {
+                  to: { type: 'string', description: 'Contract address.' },
+                  data: { type: 'string', description: 'Calldata (hex).' },
+                  value: { type: 'string', description: 'Must be `"0"`. To send native coins, use [Initiate transfer](/api-reference/wallet/initiate-transfer).' },
+                  gasLimit: { type: 'string', description: 'Optional gas limit for the call.' },
+                },
+              },
+              { type: 'string', title: 'Solana', description: 'Base64-encoded legacy transaction.' },
+            ],
           },
           waitForCompletion: { type: 'boolean', description: 'Optional. `true` holds the request open for the relay outcome (`200` with `txHash`) instead of `202` + poll. Defaults to `false`.' },
           webhookUrl: { type: 'string', format: 'uri', maxLength: 2048, description: 'Optional. POST the final transaction here once execution settles (`wallet.sign.completed` / `wallet.sign.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried. See [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).' },
@@ -405,6 +414,10 @@ const OVERRIDES = {
           summary: 'Synchronous (wait for completion)',
           value: { chainType: 'EVM', chainId: 8453, addressIndex: 12, transaction: { to: '0x2222222222222222222222222222222222222222', value: '0', data: '0xa9059cbb…' }, waitForCompletion: true },
         },
+        solana: {
+          summary: 'Solana transaction',
+          value: { chainType: 'SOLANA', network: 'TESTNET', addressIndex: 1, transaction: '<base64 transaction>' },
+        },
       },
     },
     setResponses: {
@@ -416,7 +429,10 @@ const OVERRIDES = {
           data: {
             signedTransaction: {
               txHash: '0x5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060',
+              gasUsed: '92410',
+              feeWei: '924100000000',
               from: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
+              relayer: '0x4444444444444444444444444444444444444444',
             },
           },
         },
@@ -457,7 +473,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'initiateTransfer',
     summary: 'Initiate transfer',
-    description: 'Sends a token or native transfer from one of your business wallets.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open (typically 3 to 30 seconds) and get `201` (completed) or `422` (failed) instead.\n\nOn EVM testnets gas can be sponsored; on mainnet it is debited from your USD balance. Requires the `wallet.transfer.create` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.',
+    description: 'Sends a token or native transfer from one of your business wallets.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open (typically 3 to 30 seconds) and get `201` (completed) or `422` (failed) instead.\n\nGas is free on testnet and charged to your USD balance on mainnet. The exception is an EVM native coin transfer, where the sending wallet pays its own gas. See the payloads for [EVM](/guides/wallet/evm) and [Solana](/guides/wallet/solana). Requires the `wallet.hd.generate` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.',
     params: [IDEMPOTENCY_KEY],
     requestBody: {
       schema: {
@@ -468,9 +484,10 @@ const OVERRIDES = {
           toAddress: { type: 'string', description: 'Recipient address.' },
           amount: { type: 'string', description: "Amount in the token's major unit, as a decimal string (e.g. `\"150.00\"` for 150 USDC)." },
           chainType: CHAIN_TYPE,
-          chainId: { type: 'integer', description: 'Target chain id. Use `84532` (Base Sepolia) for sponsored testnet transfers. Required for EVM.' },
-          tokenAddress: { type: 'string', description: 'ERC-20 token contract. Omit for a native transfer.' },
-          cNGN: { type: 'boolean', description: 'Optional. Set to `true` to transfer cNGN. Defaults to `false`.' },
+          chainId: { type: 'integer', description: 'Target chain id. Use `84532` for Base Sepolia. Required for EVM.' },
+          network: { type: 'string', enum: ['MAINNET', 'TESTNET'], default: 'MAINNET', description: 'Solana only. `TESTNET` is Solana devnet. EVM uses `chainId` instead.' },
+          tokenAddress: { type: 'string', description: 'ERC-20 token contract, or Solana mint. **If you omit it, the native coin is sent** (ETH, BNB, SOL).' },
+          cNGN: { type: 'boolean', description: 'Optional. Marks the token as cNGN. Requires `tokenAddress`. Defaults to `false`.' },
           waitForCompletion: { type: 'boolean', description: 'Optional. `true` holds the request open for the final outcome (`201`/`422`) instead of `202` + poll. Defaults to `false`.' },
           webhookUrl: { type: 'string', format: 'uri', maxLength: 2048, description: 'Optional. POST the final transaction here once execution settles (`wallet.transfer.completed` / `wallet.transfer.failed`). HTTPS only in production; private/internal hosts rejected. Delivery is signed and retried. See [Outcome webhook](/api-reference/wallet/overview#outcome-webhook).' },
           webhookSecret: { type: 'string', minLength: 16, maxLength: 256, description: 'Optional (requires `webhookUrl`). Your own HMAC key for the webhook signature: verify deliveries with the value you sent. Held in memory only; never persisted or logged.' },
@@ -479,15 +496,27 @@ const OVERRIDES = {
       examples: {
         byAddressIndex: {
           summary: 'From HD address index, with webhook',
-          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true, webhookUrl: 'https://example.com/hooks/wallet', webhookSecret: 'a-secret-you-generate-and-keep' },
+          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, tokenAddress: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', webhookUrl: 'https://example.com/hooks/wallet', webhookSecret: 'a-secret-you-generate-and-keep' },
         },
         byAddress: {
           summary: 'From full wallet address',
-          value: { fromAddress: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true },
+          value: { fromAddress: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F', toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, tokenAddress: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' },
         },
         waitForCompletion: {
           summary: 'Synchronous (wait for completion)',
-          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, network: 'MAINNET', cNGN: true, waitForCompletion: true },
+          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '150.00', chainType: 'EVM', chainId: 8453, tokenAddress: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', waitForCompletion: true },
+        },
+        nativeCoin: {
+          summary: 'EVM native coin (the sender pays gas)',
+          value: { fromAddress: 12, toAddress: '0x2222222222222222222222222222222222222222', amount: '0.05', chainType: 'EVM', chainId: 8453 },
+        },
+        solanaToken: {
+          summary: 'Solana token',
+          value: { fromAddress: 1, toAddress: 'AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP', amount: '10', chainType: 'SOLANA', network: 'TESTNET', tokenAddress: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU' },
+        },
+        solanaSol: {
+          summary: 'SOL',
+          value: { fromAddress: 1, toAddress: 'AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP', amount: '0.01', chainType: 'SOLANA', network: 'TESTNET' },
         },
       },
     },
@@ -508,7 +537,7 @@ const OVERRIDES = {
             addressIndex: 12,
             toAddress: '0x2222222222222222222222222222222222222222',
             amount: '150.00',
-            tokenAddress: '0x52828daa48C1a9A06F37500882b42daf0bE04C3B',
+            tokenAddress: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
             data: null,
             value: null,
             txHash: null,
@@ -528,7 +557,7 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'getTransactionHistory',
     summary: 'Get transaction history',
-    description: "Returns a paginated history of the business's transactions. Requires `wallet.transfer.read`.",
+    description: "Returns a paginated history of the business's transactions. Requires `wallet.hd.generate`.",
     params: [
       { name: 'chainType', in: 'query', schema: CHAIN_TYPE, description: 'Filter by chain.' },
       { name: 'status', in: 'query', schema: { type: 'string' }, description: 'Filter by status (e.g. `COMPLETED`).' },
@@ -540,14 +569,14 @@ const OVERRIDES = {
     tag: 'Wallet',
     operationId: 'getTransaction',
     summary: 'Get transaction by id',
-    description: 'Fetches a single transaction record. This is the **authoritative** view of a transfer\'s outcome: poll it after an async `202` (e.g. every 2–3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.transfer.read`.',
+    description: 'Fetches a single transaction record. This is the **authoritative** view of a transfer\'s outcome: poll it after an async `202` (e.g. every 2–3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.hd.generate`.',
     params: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'Transaction id (`data.id` from the initiate response).' }],
   },
   'GET /v1/wallet/balance': {
     tag: 'Wallet',
     operationId: 'getBalance',
     summary: 'Get balance',
-    description: "Returns the business's spendable USD balance (used to pay gas on mainnet transfers). Requires `wallet.balance.read`.",
+    description: "Returns the business's spendable USD balance (used to pay gas on mainnet transfers). Requires `wallet.hd.generate`.",
   },
   'GET /v1/wallet/rpc/chains': {
     tag: 'Wallet',

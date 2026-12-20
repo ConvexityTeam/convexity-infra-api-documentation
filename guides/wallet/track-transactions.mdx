@@ -1,0 +1,218 @@
+---
+title: Track transactions
+description: "Get the final status of a wallet transaction by waiting, polling, or webhook, and handle failures."
+icon: magnifying-glass
+---
+
+Transfers and signed transactions run in the background. The API answers `202` straight away, and
+the transaction finishes as `COMPLETED` or `FAILED`.
+
+Choose how to get the result:
+
+| Option | Best for |
+|--------|----------|
+| [Wait in the request](#wait-in-the-request) | Testing and simple scripts |
+| [Poll](#poll) | Any integration, and the final word on status |
+| [Webhook](#webhook) | Production systems |
+
+All three work the same on EVM and Solana, for transfers and signed transactions.
+
+## Wait in the request
+
+Add `waitForCompletion: true`. The request stays open until the transaction finishes, usually 3 to
+30 seconds:
+
+```json
+{
+  "fromAddress": 1,
+  "toAddress": "AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP",
+  "amount": "0.01",
+  "chainType": "SOLANA",
+  "network": "TESTNET",
+  "waitForCompletion": true
+}
+```
+
+A completed transfer returns `201` with the full transaction:
+
+<CodeGroup>
+```json Solana transfer
+{
+  "status": true,
+  "message": "Transfer submitted successfully",
+  "data": {
+    "id": "9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9",
+    "type": "TRANSFER",
+    "chainType": "SOLANA",
+    "network": "TESTNET",
+    "chainId": null,
+    "signerType": "BUSINESS_HD",
+    "fromAddress": "FxkyHj52Vpb5NENxpmYSfVNsNXkzvqfj14xQZ6CUcMfi",
+    "addressIndex": 1,
+    "toAddress": "AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP",
+    "amount": "0.01",
+    "valueUsd": null,
+    "tokenAddress": null,
+    "data": null,
+    "value": null,
+    "txHash": "5Kd7hPzQw3nVbXyR...",
+    "status": "COMPLETED",
+    "gasUsed": null,
+    "feeWei": "10000",
+    "explorerUrl": "https://solscan.io?cluster=devnet",
+    "explorerTxUrl": "https://solscan.io/tx/5Kd7hPzQw3nVbXyR...?cluster=devnet",
+    "createdAt": "2026-12-20T06:13:09.608Z",
+    "updatedAt": "2026-12-20T06:13:11.618Z"
+  }
+}
+```
+
+```json EVM transfer
+{
+  "status": true,
+  "message": "Transfer submitted successfully",
+  "data": {
+    "id": "1f2e3d4c-5b6a-7980-91a2-b3c4d5e6f708",
+    "type": "TRANSFER",
+    "chainType": "EVM",
+    "network": "MAINNET",
+    "chainId": 8453,
+    "signerType": "BUSINESS_HD",
+    "fromAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+    "addressIndex": 10,
+    "toAddress": "0x2222222222222222222222222222222222222222",
+    "amount": "150.00",
+    "valueUsd": "150",
+    "tokenAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "data": null,
+    "value": null,
+    "txHash": "0x5c504ed432cb5113...",
+    "status": "COMPLETED",
+    "gasUsed": "92410",
+    "feeWei": "924100000000",
+    "explorerUrl": "https://basescan.org",
+    "explorerTxUrl": "https://basescan.org/tx/0x5c504ed432cb5113...",
+    "createdAt": "2026-12-20T10:00:00.000Z",
+    "updatedAt": "2026-12-20T10:00:05.000Z"
+  }
+}
+```
+</CodeGroup>
+
+`feeWei` is in the chain's smallest unit: wei on EVM, lamports on Solana.
+
+[Sign and broadcast](/api-reference/wallet/sign-and-broadcast-transaction) returns `200` with a
+shorter result. `relayer` is the paymaster, and `gasUsed` is EVM only:
+
+<CodeGroup>
+```json EVM
+{
+  "status": true,
+  "message": "Transaction signed successfully",
+  "data": {
+    "signedTransaction": {
+      "txHash": "0x5c504ed432cb5113...",
+      "gasUsed": "92410",
+      "feeWei": "924100000000",
+      "from": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+      "relayer": "0x4444444444444444444444444444444444444444"
+    }
+  }
+}
+```
+
+```json Solana
+{
+  "status": true,
+  "message": "Transaction signed successfully",
+  "data": {
+    "signedTransaction": {
+      "txHash": "5Kd7hPzQw3nVbXyR...",
+      "feeWei": "10000",
+      "from": "FxkyHj52Vpb5NENxpmYSfVNsNXkzvqfj14xQZ6CUcMfi",
+      "relayer": "Dfsnw4pFcZnExNP7XfwHSfjbwzTtqM4eHVL1ecUUMQfu"
+    }
+  }
+}
+```
+</CodeGroup>
+
+## Poll
+
+Take `data.id` from the `202` response and call
+[Get transaction by id](/api-reference/wallet/get-transaction-by-id) every 2 to 3 seconds until
+`status` is `COMPLETED` or `FAILED`:
+
+```bash
+curl https://api.convexity.tools/v1/wallet/transaction/9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9 \
+  -H "Authorization: Bearer <access_token>"
+```
+
+To see several at once, filter the
+[transaction history](/api-reference/wallet/get-transaction-history):
+
+```bash
+curl "https://api.convexity.tools/v1/wallet/transaction/history?chainType=SOLANA&status=FAILED&limit=20&offset=0" \
+  -H "Authorization: Bearer <access_token>"
+```
+
+## Webhook
+
+Add `webhookUrl`, and a `webhookSecret` you create so you can check the message came from us:
+
+<CodeGroup>
+```json EVM transfer
+{
+  "fromAddress": 10,
+  "toAddress": "0x2222222222222222222222222222222222222222",
+  "amount": "150.00",
+  "chainType": "EVM",
+  "chainId": 8453,
+  "tokenAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "webhookUrl": "https://example.com/hooks/wallet",
+  "webhookSecret": "a-secret-you-generate-and-keep"
+}
+```
+
+```json Solana signed transaction
+{
+  "chainType": "SOLANA",
+  "network": "MAINNET",
+  "addressIndex": 1,
+  "transaction": "<base64 transaction>",
+  "webhookUrl": "https://example.com/hooks/wallet",
+  "webhookSecret": "a-secret-you-generate-and-keep"
+}
+```
+</CodeGroup>
+
+You receive `wallet.transfer.completed` or `wallet.transfer.failed` for transfers, and
+`wallet.sign.completed` or `wallet.sign.failed` for signed transactions. See
+[Outcome webhook](/api-reference/wallet/overview#outcome-webhook) for the message format and
+[signature check](/api-reference/wallet/overview#verify-the-signature).
+
+## When a transaction fails
+
+A problem found before the transaction is recorded fails the request itself. Later problems set
+`status` to `FAILED`, with the reason in `error`.
+
+| Message | What to do |
+|---------|------------|
+| `Insufficient balance: estimated gas requires $…` | [Top up](/guides/fund-and-subscribe) your USD balance. |
+| `Insufficient native balance: …` | Add ETH, BNB, or the chain's coin to the sending wallet. EVM native transfers only. |
+| `Insufficient token balance: …` or `Insufficient SOL balance: …` | Fund the sending wallet. |
+| `… supports neither the configured forwarder nor EIP-3009` | The token or contract can't be used gaslessly. See [Which contracts work](/guides/wallet/evm#which-contracts-work). |
+| `A relayed call cannot carry native value; …` | Set `transaction.value` to `"0"`. Use a transfer to send native coins. |
+| `tokenAddress is required for a cNGN transfer` | Add the cNGN token address. |
+| `Transaction would revert: …` | The contract rejected the call. Fix the cause it gives. |
+| `Wallet … does not sign any instruction in this transaction.` | Make your wallet a signer in the Solana transaction. |
+| `No active RPC config found for …` | The chain isn't available. [Check supported chains](/guides/wallet/overview#check-supported-chains). |
+| `Plan quota exceeded for wallet.hd.generate: …` | You've reached your plan's wallet limit. Upgrade to create more. |
+
+<Warning>
+  If a failed transaction has a `txHash`, it did reach the network. Look it up with
+  `explorerTxUrl` before you send again, so you don't pay twice.
+</Warning>
+
+To retry after a failure, use a **new** `Idempotency-Key`. Sending the old key again can return the
+original `202` response instead of running the transfer.

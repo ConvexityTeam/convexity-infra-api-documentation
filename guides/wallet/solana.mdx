@@ -1,0 +1,192 @@
+---
+title: Solana transactions
+description: "Payloads for sending SPL tokens and SOL, and for signing your own Solana transactions."
+icon: bolt
+---
+
+Transfers go to [Initiate transfer](/api-reference/wallet/initiate-transfer). Your own
+transactions go to
+[Sign and broadcast transaction](/api-reference/wallet/sign-and-broadcast-transaction).
+
+Solana has no `chainId`. Choose the cluster with `network`:
+
+| `network` | Cluster |
+|-----------|---------|
+| `MAINNET` (default) | Solana mainnet |
+| `TESTNET` | Solana devnet |
+
+<Warning>
+  If you leave out `network`, the transaction runs on **mainnet**.
+</Warning>
+
+## Send a token
+
+`POST /v1/wallet/transaction`. Set `tokenAddress` to the token's mint address:
+
+<CodeGroup>
+```json Mainnet
+{
+  "fromAddress": "FxkyHj52Vpb5NENxpmYSfVNsNXkzvqfj14xQZ6CUcMfi",
+  "toAddress": "AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP",
+  "amount": "150.00",
+  "chainType": "SOLANA",
+  "network": "MAINNET",
+  "tokenAddress": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+}
+```
+
+```json Testnet
+{
+  "fromAddress": "FxkyHj52Vpb5NENxpmYSfVNsNXkzvqfj14xQZ6CUcMfi",
+  "toAddress": "AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP",
+  "amount": "10",
+  "chainType": "SOLANA",
+  "network": "TESTNET",
+  "tokenAddress": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+}
+```
+
+```json From an address index
+{
+  "fromAddress": 1,
+  "toAddress": "AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP",
+  "amount": "10",
+  "chainType": "SOLANA",
+  "network": "TESTNET",
+  "tokenAddress": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+}
+```
+</CodeGroup>
+
+These examples send USDC. `toAddress` is the recipient's **wallet** address, not their token
+account. The API finds the token account for you, and opens one if they don't have it yet.
+
+### Token account rent
+
+On Solana, each wallet needs a separate account for each token it holds. Opening one takes a
+deposit, called rent. The first time you send a token to a wallet without an account for it, the
+paymaster pays this deposit along with the fee.
+
+On mainnet, both are charged to your USD balance, and both are included in the transaction's
+`feeWei`. Later transfers of that token to the same wallet only pay the fee.
+
+## Send SOL
+
+Leave out `tokenAddress` to send SOL. The paymaster pays the fee, so the wallet only needs the
+amount it's sending:
+
+<CodeGroup>
+```json Mainnet
+{
+  "fromAddress": "FxkyHj52Vpb5NENxpmYSfVNsNXkzvqfj14xQZ6CUcMfi",
+  "toAddress": "AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP",
+  "amount": "0.5",
+  "chainType": "SOLANA",
+  "network": "MAINNET"
+}
+```
+
+```json Testnet
+{
+  "fromAddress": 1,
+  "toAddress": "AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP",
+  "amount": "0.01",
+  "chainType": "SOLANA",
+  "network": "TESTNET"
+}
+```
+</CodeGroup>
+
+<Note>
+  Solana accounts must hold a small minimum balance. A very small transfer to an empty wallet can
+  fail, and your wallet must end up with either zero SOL or at least that minimum.
+</Note>
+
+## Sign and broadcast your own transaction
+
+For anything else, such as calling a program or sending several transfers at once, build the
+transaction yourself. Send it as base64 to `POST /v1/wallet/hd/sign`:
+
+```json
+{
+  "chainType": "SOLANA",
+  "network": "TESTNET",
+  "addressIndex": 1,
+  "transaction": "<base64 transaction>"
+}
+```
+
+The API makes the paymaster the fee payer, signs with your wallet and the paymaster, then
+broadcasts.
+
+### Build the transaction
+
+Use your own wallet as the fee payer. The API replaces it with the paymaster, for the fee and for
+any token account rent.
+
+<CodeGroup>
+```js Token transfer
+import { Connection, PublicKey, Transaction } from "@solana/web3.js";
+import {
+  createAssociatedTokenAccountIdempotentInstruction,
+  createTransferCheckedInstruction,
+  getAssociatedTokenAddressSync,
+} from "@solana/spl-token";
+
+const connection = new Connection("https://api.devnet.solana.com", "confirmed");
+const mint = new PublicKey("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"); // devnet USDC
+const sender = new PublicKey("FxkyHj52Vpb5NENxpmYSfVNsNXkzvqfj14xQZ6CUcMfi"); // your wallet
+const recipient = new PublicKey("AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP");
+
+const source = getAssociatedTokenAddressSync(mint, sender);
+const destination = getAssociatedTokenAddressSync(mint, recipient);
+const { blockhash } = await connection.getLatestBlockhash("confirmed");
+
+const tx = new Transaction({ feePayer: sender, recentBlockhash: blockhash }).add(
+  // Opens the recipient's token account if it doesn't exist yet.
+  createAssociatedTokenAccountIdempotentInstruction(sender, destination, recipient, mint),
+  createTransferCheckedInstruction(source, mint, destination, sender, 10_000_000n, 6), // 10 USDC
+);
+
+const transaction = tx
+  .serialize({ requireAllSignatures: false, verifySignatures: false })
+  .toString("base64");
+```
+
+```js SOL to two wallets
+import { Connection, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+
+const connection = new Connection("https://api.devnet.solana.com", "confirmed");
+const sender = new PublicKey("FxkyHj52Vpb5NENxpmYSfVNsNXkzvqfj14xQZ6CUcMfi"); // your wallet
+const recipients = [
+  new PublicKey("AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP"),
+  new PublicKey("4oG3phacmVuJjPyFUj9PnGCXpjQYDFc8515ctvvBt9fQ"),
+];
+const { blockhash } = await connection.getLatestBlockhash("confirmed");
+
+const tx = new Transaction({ feePayer: sender, recentBlockhash: blockhash });
+for (const toPubkey of recipients) {
+  tx.add(SystemProgram.transfer({ fromPubkey: sender, toPubkey, lamports: 10_000_000 })); // 0.01 SOL
+}
+
+const transaction = tx
+  .serialize({ requireAllSignatures: false, verifySignatures: false })
+  .toString("base64");
+```
+</CodeGroup>
+
+### Rules
+
+- **Submit within about a minute.** The blockhash then expires, and you need to rebuild the
+  transaction.
+- **Your wallet must sign something.** It has to be a signer on at least one instruction.
+- **Only your wallet and the paymaster can sign.** Transactions that need another signature fail.
+- **Use a legacy transaction.** Versioned transactions aren't supported.
+- **Amounts are in the smallest unit**, unlike the `amount` in a transfer. 1 SOL is 1,000,000,000
+  lamports, and 1 USDC is 1,000,000.
+
+## Get the result
+
+Both endpoints answer `202` with a `PENDING` transaction. See
+[Track transactions](/guides/wallet/track-transactions) to get the final status, or to wait for it
+in the same request.

@@ -1,0 +1,137 @@
+---
+title: What you can do
+description: "Everything the Wallet API supports on EVM chains and Solana, who pays the gas, and how to create your first wallets."
+icon: wallet
+---
+
+The Wallet API creates wallets for your business and moves funds from them. This section shows
+each operation with a payload you can copy.
+
+## What's supported
+
+| Operation | EVM | Solana |
+|-----------|-----|--------|
+| [Create wallets](#create-wallets) | Yes | Yes |
+| Send a token | [Yes, gasless](/guides/wallet/evm#send-a-token) | [Yes, gasless](/guides/wallet/solana#send-a-token) |
+| Send cNGN | [Yes, gasless](/guides/wallet/evm#send-cngn) | Same as [any other token](/guides/wallet/solana#send-a-token) |
+| Send the native coin | [Yes, the sender pays gas](/guides/wallet/evm#send-a-native-coin) | [Yes, gasless](/guides/wallet/solana#send-sol) |
+| Sign and broadcast your own transaction | [Supported contracts](/guides/wallet/evm#call-a-contract) | [Yes](/guides/wallet/solana#sign-and-broadcast-your-own-transaction) |
+| [Track the result](/guides/wallet/track-transactions) by polling or webhook | Yes | Yes |
+
+## Who pays the gas
+
+"Gasless" means your wallet doesn't need ETH, BNB, or SOL for fees. A platform wallet, called a
+paymaster, pays the network. On mainnet, the cost is then taken from your USD balance.
+
+| Transaction | Who pays the network | Your cost on mainnet | Your cost on testnet |
+|-------------|----------------------|----------------------|----------------------|
+| EVM token transfer or contract call | Paymaster | Gas, from your USD balance | Free |
+| EVM native coin transfer | **Your sending wallet** | Gas, from the wallet's own coin | Gas, from the wallet's own test coin |
+| Any Solana transaction | Paymaster | Fee plus any [token account rent](/guides/wallet/solana#token-account-rent), from your USD balance | Free |
+
+On mainnet, the API sets aside an estimate before it broadcasts, then charges the actual cost. If
+your USD balance can't cover the estimate, nothing is sent.
+
+Check your balance with [Get balance](/api-reference/wallet/get-balance). To add funds, see
+[Fund and subscribe](/guides/fund-and-subscribe).
+
+## Before you start
+
+You need an [access token](/getting-started/authentication) and a plan that grants the
+`wallet.hd.generate` capability, which covers every Wallet endpoint.
+
+Every `POST` in this section also needs a unique `Idempotency-Key` header, so a retry never runs
+twice. See [Idempotency](/getting-started/conventions#idempotency).
+
+<Tip>
+  Build on testnet first: Base Sepolia (`chainId: 84532`) for EVM, or `network: "TESTNET"` for
+  Solana, which uses Solana devnet.
+</Tip>
+
+## Create wallets
+
+Send the payload to [Generate wallets](/api-reference/wallet/generate-wallets):
+
+<CodeGroup>
+```bash EVM
+curl -X POST https://api.convexity.tools/v1/wallet/hd/generate \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 5b0f6a52-6d0e-4f0b-9d55-0c6c2c8f3a11" \
+  -d '{ "chainType": "EVM", "count": 2, "purpose": "deposit" }'
+```
+
+```bash Solana
+curl -X POST https://api.convexity.tools/v1/wallet/hd/generate \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 8f5d1c9e-2f7b-4a77-8a36-4b1f0f6d7e22" \
+  -d '{ "chainType": "SOLANA", "count": 2, "purpose": "deposit" }'
+```
+</CodeGroup>
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `chainType` | Yes | `EVM` or `SOLANA`. |
+| `count` | No | How many to create, from 1 to 100. Defaults to `1`. |
+| `purpose` | No | `deposit`, `withdrawal`, `custody`, or `general`. Defaults to `general`. |
+
+The response lists each new address and its `addressIndex`:
+
+```json
+{
+  "status": true,
+  "message": "Wallets generated successfully",
+  "data": [
+    { "address": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F", "chainType": "EVM", "isActive": true, "addressIndex": 10 },
+    { "address": "0x9e1d5B0F3aA4C2e88b7B1c2D3E4F5a6B7c8D9e0F", "chainType": "EVM", "isActive": true, "addressIndex": 11 }
+  ]
+}
+```
+
+- **Keep the `addressIndex`.** You can use it in place of the address when you send, and you need
+  it to sign your own transactions.
+- **Indexes are separate per chain type.** EVM wallet `1` and Solana wallet `1` are different
+  wallets.
+- **One EVM wallet works on every supported EVM chain.** You pick the chain with `chainId` when
+  you send.
+
+Each wallet you create counts toward your plan's wallet limit. Going over it returns `429`.
+
+## Find a wallet
+
+| To find | Request |
+|---------|---------|
+| All active Solana wallets | `GET /v1/wallet/hd?chainType=SOLANA&limit=50&offset=0` |
+| One wallet by address | `GET /v1/wallet/hd/address/{address}?chainType=EVM` |
+| One wallet by index | `GET /v1/wallet/hd/address-index/10?chainType=EVM` |
+
+## Check supported chains
+
+[Get supported chains](/api-reference/wallet/get-supported-chains) returns the live list, with
+the `chainId` to use for each EVM chain:
+
+```json
+{
+  "status": true,
+  "message": "Supported chains retrieved",
+  "data": [
+    { "chainType": "EVM", "name": "Base Mainnet", "chainId": 8453, "network": "MAINNET", "explorerUrl": "https://basescan.org" },
+    { "chainType": "SOLANA", "name": "Solana Mainnet", "chainId": null, "network": "MAINNET", "explorerUrl": "https://solscan.io" }
+  ]
+}
+```
+
+## Next steps
+
+<CardGroup cols={3}>
+  <Card title="EVM" icon="ethereum" href="/guides/wallet/evm">
+    Send tokens, cNGN, and native coins, or call a contract.
+  </Card>
+  <Card title="Solana" icon="bolt" href="/guides/wallet/solana">
+    Send SPL tokens and SOL, or sign your own transaction.
+  </Card>
+  <Card title="Track transactions" icon="magnifying-glass" href="/guides/wallet/track-transactions">
+    Get the result and handle failures.
+  </Card>
+</CardGroup>

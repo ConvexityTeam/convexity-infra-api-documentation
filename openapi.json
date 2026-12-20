@@ -1755,9 +1755,23 @@
                       "SOLANA"
                     ]
                   },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 1,
+                    "description": "How many wallets to create."
+                  },
                   "purpose": {
                     "type": "string",
-                    "description": "Logical tag for the addresses (e.g. `deposit`)."
+                    "enum": [
+                      "deposit",
+                      "withdrawal",
+                      "custody",
+                      "general"
+                    ],
+                    "default": "general",
+                    "description": "Logical tag for the addresses."
                   }
                 }
               },
@@ -1916,7 +1930,7 @@
         ],
         "summary": "List wallets",
         "operationId": "listWallets",
-        "description": "Lists derived wallets for the business, with optional filters. Requires `wallet.hd.read`.",
+        "description": "Lists derived wallets for the business, with optional filters. Requires `wallet.hd.generate`.",
         "parameters": [
           {
             "name": "chainType",
@@ -2024,7 +2038,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Capability wallet.hd.read not granted"
+                  "message": "Capability wallet.hd.generate not granted"
                 }
               }
             }
@@ -2054,7 +2068,7 @@
         ],
         "summary": "Get wallet by address",
         "operationId": "getWalletByAddress",
-        "description": "Fetches a single wallet by its on-chain address. Requires `wallet.hd.read`.",
+        "description": "Fetches a single wallet by its on-chain address. Requires `wallet.hd.generate`.",
         "parameters": [
           {
             "name": "address",
@@ -2153,7 +2167,7 @@
                     "summary": "403 Forbidden: capability not granted",
                     "value": {
                       "status": false,
-                      "message": "Capability wallet.hd.read not granted"
+                      "message": "Capability wallet.hd.generate not granted"
                     }
                   }
                 }
@@ -2199,7 +2213,7 @@
         ],
         "summary": "Get wallet by address index",
         "operationId": "getWalletByAddressIndex",
-        "description": "Fetches a wallet by its HD `addressIndex`. Requires `wallet.hd.read`.",
+        "description": "Fetches a wallet by its HD `addressIndex`. Requires `wallet.hd.generate`.",
         "parameters": [
           {
             "name": "addressIndex",
@@ -2314,7 +2328,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Capability wallet.hd.read not granted"
+                  "message": "Capability wallet.hd.generate not granted"
                 }
               }
             }
@@ -2358,7 +2372,7 @@
         ],
         "summary": "Sign and broadcast transaction",
         "operationId": "signTransaction",
-        "description": "Signs a transaction with one of your business wallets, pays the gas from a platform paymaster, and **broadcasts it on-chain**. Describe the call (`to`, `value`, `data`) and the API does the rest; the wallet needs no native token for gas.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open and get `200` with the broadcast result instead.\n\nRequires the `wallet.hd.sign` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.",
+        "description": "Signs a transaction with one of your business wallets, pays the gas from a platform paymaster, and **broadcasts it on-chain**. On EVM, describe the call (`to`, `data`). On Solana, send a base64 transaction. The wallet needs no native coin for gas. See the payloads for [EVM](/guides/wallet/evm#call-a-contract) and [Solana](/guides/wallet/solana#sign-and-broadcast-your-own-transaction).\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open and get `200` with the broadcast result instead.\n\nRequires the `wallet.hd.generate` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2403,27 +2417,45 @@
                     "enum": [
                       "MAINNET",
                       "TESTNET"
-                    ]
+                    ],
+                    "default": "MAINNET",
+                    "description": "Solana only. `TESTNET` is Solana devnet. EVM uses `chainId` instead."
                   },
                   "transaction": {
-                    "type": "object",
-                    "required": [
-                      "to"
-                    ],
-                    "properties": {
-                      "to": {
-                        "type": "string",
-                        "description": "Recipient address."
+                    "description": "EVM: an object describing the call. Solana: a base64-encoded serialized transaction.",
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "title": "EVM",
+                        "required": [
+                          "to",
+                          "data"
+                        ],
+                        "properties": {
+                          "to": {
+                            "type": "string",
+                            "description": "Contract address."
+                          },
+                          "data": {
+                            "type": "string",
+                            "description": "Calldata (hex)."
+                          },
+                          "value": {
+                            "type": "string",
+                            "description": "Must be `\"0\"`. To send native coins, use [Initiate transfer](/api-reference/wallet/initiate-transfer)."
+                          },
+                          "gasLimit": {
+                            "type": "string",
+                            "description": "Optional gas limit for the call."
+                          }
+                        }
                       },
-                      "value": {
+                      {
                         "type": "string",
-                        "description": "Native value in smallest unit."
-                      },
-                      "data": {
-                        "type": "string",
-                        "description": "Calldata (hex)."
+                        "title": "Solana",
+                        "description": "Base64-encoded legacy transaction."
                       }
-                    }
+                    ]
                   },
                   "waitForCompletion": {
                     "type": "boolean",
@@ -2472,6 +2504,15 @@
                     },
                     "waitForCompletion": true
                   }
+                },
+                "solana": {
+                  "summary": "Solana transaction",
+                  "value": {
+                    "chainType": "SOLANA",
+                    "network": "TESTNET",
+                    "addressIndex": 1,
+                    "transaction": "<base64 transaction>"
+                  }
                 }
               }
             }
@@ -2488,7 +2529,10 @@
                   "data": {
                     "signedTransaction": {
                       "txHash": "0x5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060",
-                      "from": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
+                      "gasUsed": "92410",
+                      "feeWei": "924100000000",
+                      "from": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+                      "relayer": "0x4444444444444444444444444444444444444444"
                     }
                   }
                 }
@@ -2580,7 +2624,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Capability wallet.hd.sign not granted"
+                  "message": "Capability wallet.hd.generate not granted"
                 }
               }
             }
@@ -2670,7 +2714,7 @@
         ],
         "summary": "Initiate transfer",
         "operationId": "initiateTransfer",
-        "description": "Sends a token or native transfer from one of your business wallets.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open (typically 3 to 30 seconds) and get `201` (completed) or `422` (failed) instead.\n\nOn EVM testnets gas can be sponsored; on mainnet it is debited from your USD balance. Requires the `wallet.transfer.create` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.",
+        "description": "Sends a token or native transfer from one of your business wallets.\n\n**Asynchronous by default**: the API answers `202` with a `PENDING` transaction. To get the outcome, poll [Get transaction by id](/api-reference/wallet/get-transaction-by-id) or pass a `webhookUrl`. See [Transfer lifecycle](/api-reference/wallet/overview#transfer-lifecycle-and-outcome-delivery). Pass `waitForCompletion: true` to hold the request open (typically 3 to 30 seconds) and get `201` (completed) or `422` (failed) instead.\n\nGas is free on testnet and charged to your USD balance on mainnet. The exception is an EVM native coin transfer, where the sending wallet pays its own gas. See the payloads for [EVM](/guides/wallet/evm) and [Solana](/guides/wallet/solana). Requires the `wallet.hd.generate` capability and an [`Idempotency-Key`](/getting-started/conventions#idempotency) header.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2720,15 +2764,24 @@
                   },
                   "chainId": {
                     "type": "integer",
-                    "description": "Target chain id. Use `84532` (Base Sepolia) for sponsored testnet transfers. Required for EVM."
+                    "description": "Target chain id. Use `84532` for Base Sepolia. Required for EVM."
+                  },
+                  "network": {
+                    "type": "string",
+                    "enum": [
+                      "MAINNET",
+                      "TESTNET"
+                    ],
+                    "default": "MAINNET",
+                    "description": "Solana only. `TESTNET` is Solana devnet. EVM uses `chainId` instead."
                   },
                   "tokenAddress": {
                     "type": "string",
-                    "description": "ERC-20 token contract. Omit for a native transfer."
+                    "description": "ERC-20 token contract, or Solana mint. **If you omit it, the native coin is sent** (ETH, BNB, SOL)."
                   },
                   "cNGN": {
                     "type": "boolean",
-                    "description": "Optional. Set to `true` to transfer cNGN. Defaults to `false`."
+                    "description": "Optional. Marks the token as cNGN. Requires `tokenAddress`. Defaults to `false`."
                   },
                   "waitForCompletion": {
                     "type": "boolean",
@@ -2757,8 +2810,7 @@
                     "amount": "150.00",
                     "chainType": "EVM",
                     "chainId": 8453,
-                    "network": "MAINNET",
-                    "cNGN": true,
+                    "tokenAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
                     "webhookUrl": "https://example.com/hooks/wallet",
                     "webhookSecret": "a-secret-you-generate-and-keep"
                   }
@@ -2771,8 +2823,7 @@
                     "amount": "150.00",
                     "chainType": "EVM",
                     "chainId": 8453,
-                    "network": "MAINNET",
-                    "cNGN": true
+                    "tokenAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
                   }
                 },
                 "waitForCompletion": {
@@ -2783,9 +2834,39 @@
                     "amount": "150.00",
                     "chainType": "EVM",
                     "chainId": 8453,
-                    "network": "MAINNET",
-                    "cNGN": true,
+                    "tokenAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
                     "waitForCompletion": true
+                  }
+                },
+                "nativeCoin": {
+                  "summary": "EVM native coin (the sender pays gas)",
+                  "value": {
+                    "fromAddress": 12,
+                    "toAddress": "0x2222222222222222222222222222222222222222",
+                    "amount": "0.05",
+                    "chainType": "EVM",
+                    "chainId": 8453
+                  }
+                },
+                "solanaToken": {
+                  "summary": "Solana token",
+                  "value": {
+                    "fromAddress": 1,
+                    "toAddress": "AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP",
+                    "amount": "10",
+                    "chainType": "SOLANA",
+                    "network": "TESTNET",
+                    "tokenAddress": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+                  }
+                },
+                "solanaSol": {
+                  "summary": "SOL",
+                  "value": {
+                    "fromAddress": 1,
+                    "toAddress": "AynDabXXzcjU9h3shGkXqKfYnwCgn8jY9vdeYcpJARiP",
+                    "amount": "0.01",
+                    "chainType": "SOLANA",
+                    "network": "TESTNET"
                   }
                 }
               }
@@ -2849,7 +2930,7 @@
                     "addressIndex": 12,
                     "toAddress": "0x2222222222222222222222222222222222222222",
                     "amount": "150.00",
-                    "tokenAddress": "0x52828daa48C1a9A06F37500882b42daf0bE04C3B",
+                    "tokenAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
                     "data": null,
                     "value": null,
                     "txHash": null,
@@ -2928,7 +3009,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Capability wallet.transfer.create not granted"
+                  "message": "Capability wallet.hd.generate not granted"
                 }
               }
             }
@@ -3025,7 +3106,7 @@
         ],
         "summary": "Get transaction history",
         "operationId": "getTransactionHistory",
-        "description": "Returns a paginated history of the business's transactions. Requires `wallet.transfer.read`.",
+        "description": "Returns a paginated history of the business's transactions. Requires `wallet.hd.generate`.",
         "parameters": [
           {
             "name": "chainType",
@@ -3153,7 +3234,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Capability wallet.transfer.read not granted"
+                  "message": "Capability wallet.hd.generate not granted"
                 }
               }
             }
@@ -3183,7 +3264,7 @@
         ],
         "summary": "Get transaction by id",
         "operationId": "getTransaction",
-        "description": "Fetches a single transaction record. This is the **authoritative** view of a transfer's outcome: poll it after an async `202` (e.g. every 2–3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.transfer.read`.",
+        "description": "Fetches a single transaction record. This is the **authoritative** view of a transfer's outcome: poll it after an async `202` (e.g. every 2–3s) until `status` is `COMPLETED` or `FAILED`, and use it to confirm any [outcome webhook](/api-reference/wallet/overview#outcome-webhook) you receive. Requires `wallet.hd.generate`.",
         "parameters": [
           {
             "name": "id",
@@ -3271,7 +3352,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Capability wallet.transfer.read not granted"
+                  "message": "Capability wallet.hd.generate not granted"
                 }
               }
             }
@@ -3315,7 +3396,7 @@
         ],
         "summary": "Get balance",
         "operationId": "getBalance",
-        "description": "Returns the business's spendable USD balance (used to pay gas on mainnet transfers). Requires `wallet.balance.read`.",
+        "description": "Returns the business's spendable USD balance (used to pay gas on mainnet transfers). Requires `wallet.hd.generate`.",
         "responses": {
           "200": {
             "description": "OK",
@@ -3373,7 +3454,7 @@
                 },
                 "example": {
                   "status": false,
-                  "message": "Capability wallet.balance.read not granted"
+                  "message": "Capability wallet.hd.generate not granted"
                 }
               }
             }

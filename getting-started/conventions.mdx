@@ -161,7 +161,7 @@ curl -X POST https://api.convexity.tools/v1/wallet/transaction \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 0c1d2e3f-4a5b-6c7d-8e9f-001122334455" \
-  -d '{ "fromAddress": 0, "toAddress": "0x...", "amount": "150.00", "chainType": "EVM", "chainId": 8453 }'
+  -d '{ "fromAddress": 0, "toAddress": "0x...", "amount": "150.00", "chainType": "EVM", "chainId": 8453, "tokenAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" }'
 ```
 
 If the request times out, send it again with the **same key and the same body**. Keys are

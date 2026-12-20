@@ -50,6 +50,15 @@
             "pages": ["guides/fund-and-subscribe", "guides/indexer-webhooks"]
           },
           {
+            "group": "Wallet guides",
+            "pages": [
+              "guides/wallet/overview",
+              "guides/wallet/evm",
+              "guides/wallet/solana",
+              "guides/wallet/track-transactions"
+            ]
+          },
+          {
             "group": "Changelog",
             "pages": ["changelog"]
           }
