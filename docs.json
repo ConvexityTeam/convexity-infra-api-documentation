@@ -60,6 +60,13 @@
             ]
           },
           {
+            "group": "Tokenization guides",
+            "pages": [
+              "guides/tokenization/overview",
+              "guides/tokenization/yield"
+            ]
+          },
+          {
             "group": "Changelog",
             "pages": ["changelog"]
           }

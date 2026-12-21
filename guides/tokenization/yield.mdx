@@ -1,0 +1,274 @@
+---
+title: Yield, coupons, and redemption
+description: "Fund payouts in cNGN, pay coupons or distribute yield, let investors claim, reclaim what's left, and redeem principal at maturity."
+icon: hand-coins
+---
+
+A `YIELD_BEARING` token pays its holders in cNGN, 1:1 with the naira. This page covers every
+payout: scheduled coupons, one-off yield, claims, reclaims, and principal at maturity. To create a
+yield-bearing token, see [Create a token](/guides/tokenization/overview#create-a-token).
+
+Every endpoint here works only on a `YIELD_BEARING` token. Any other token returns
+`TOKEN_NOT_YIELD_BEARING`.
+
+## How payouts work
+
+Each payout takes a **snapshot** of who holds the token at that moment and sets aside each
+holder's share. The share is then either:
+
+- **Pushed**: sent to every holder's wallet automatically (`pushYield: true`).
+- **Claimed**: held until the investor [claims it](#let-investors-claim) (`pushYield: false`).
+
+Whatever isn't claimed by the snapshot's reclaim deadline can be
+[reclaimed](#reclaim-unclaimed-yield) back to your wallet.
+
+| Endpoint | Capability | Use it to |
+|----------|------------|-----------|
+| [`POST /v1/tokens/yield/pay-coupon`](/api-reference/tokenization/pay-coupon) | `token.yield.pay-coupon` | Pay the scheduled coupon. |
+| [`POST /v1/tokens/yield/distribute`](/api-reference/tokenization/distribute-yield) | `token.yield.distribute` | Pay a one-off amount you choose. |
+| [`POST /v1/tokens/yield/claim`](/api-reference/tokenization/claim-yield) | `token.yield.claim` | Claim an investor's share. |
+| `POST /v1/tokens/yield/reclaim` | `token.yield.reclaim` | Take back unclaimed funds. |
+| [`POST /v1/tokens/yield/redeem`](/api-reference/tokenization/redeem-principal) | `token.yield.redeem` | Repay principal at maturity. |
+| [`PATCH /v1/tokens/yield`](/api-reference/tokenization/update-yield) | `token.yield.update` | Change the annual rate. |
+
+Every `POST` and `PATCH` needs a unique `Idempotency-Key` header. See
+[Idempotency](/getting-started/conventions#idempotency).
+
+## Fund payouts
+
+Coupons and yield are paid from your **token admin wallet**, the `tokenAdmin` address returned when
+you created the token. Send it enough cNGN before each payout, then check its balance:
+
+```bash
+curl "https://api.convexity.tools/v1/tokens/payout-balance?chainId=84532&walletAddress=0x9A3c5E1b7D2f4a6C8e0B1d3F5a7C9e1B3d5F7a9C" \
+  -H "Authorization: Bearer <access_token>"
+```
+
+```json
+{
+  "status": true,
+  "message": "Payout balance retrieved successfully",
+  "data": {
+    "payoutToken": "CNGN",
+    "tokenAddress": "0x...",
+    "balance": "1250000.0",
+    "decimals": 6
+  }
+}
+```
+
+A payout with too little cNGN fails with `INSUFFICIENT_PAYOUT_BALANCE`, and nothing is sent. Only
+one payout per token runs at a time; a second one returns `PAYOUT_IN_PROGRESS` until the first
+finishes.
+
+## Pay a coupon
+
+Coupons follow the bond terms you set at creation: `annualRate`, `couponInterval`, `dayCount`, and
+`faceValuePerToken`. The API calculates the amount, so you only say how to pay it.
+
+First, check whether a coupon is due:
+
+```bash
+curl "https://api.convexity.tools/v1/tokens/yield/next-coupon?tokenId=6a1f0c2e9b3d4e5f6a7b8c9d&chainId=84532" \
+  -H "Authorization: Bearer <access_token>"
+```
+
+```json
+{
+  "status": true,
+  "message": "Next coupon retrieved successfully",
+  "data": {
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "status": "DUE",
+    "nextCouponDate": "2027-03-31T00:00:00.000Z",
+    "graceEndsAt": "2027-04-07T00:00:00.000Z",
+    "isDue": true,
+    "couponPeriodSeconds": 7776000,
+    "maturityDate": "2027-12-31T00:00:00.000Z",
+    "couponPerToken": "30.821917"
+  }
+}
+```
+
+| `status` | Meaning |
+|----------|---------|
+| `SCHEDULED` | The next coupon isn't due yet. |
+| `DUE` | Pay it now. |
+| `GRACE_EXPIRED` | The grace period has passed without payment. Pay it straight away. |
+| `DEFAULTED` | The bond is in default. No more coupons can be paid, and the rate is frozen. |
+| `NO_MORE_COUPONS` | Every coupon is paid; only principal remains. |
+| `CLOSED` | Principal is repaid and the bond is closed. |
+
+When it's due, fund the wallet with at least `couponPerToken` times the supply investors hold,
+then pay it:
+
+```bash
+curl -X POST https://api.convexity.tools/v1/tokens/yield/pay-coupon \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: c0a1-coupon-2027Q1" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "pushYield": true,
+    "reclaimAfter": 7776000,
+    "memo": "Coupon 1 of 4, Q1 2027"
+  }'
+```
+
+| Field | Description |
+|-------|-------------|
+| `pushYield` | `true` to send every holder their share now; `false` to let them [claim it](#let-investors-claim). Required. |
+| `reclaimAfter` | Seconds after the payout until unclaimed funds can be [reclaimed](#reclaim-unclaimed-yield). |
+| `memo` | Your note for the payout. Required. |
+| `payoutToken` | Optional. Only `CNGN` is supported. |
+
+It fails with `COUPON_NOT_DUE` before the coupon date, `COUPON_AMOUNT_ZERO` if nothing is owed, and
+`BOND_DEFAULTED` once the bond is in default.
+
+<Warning>
+  Pay each coupon before `graceEndsAt`. After that the bond can go into default, which stops every
+  further coupon and rate change.
+</Warning>
+
+## Distribute yield
+
+To pay an amount you choose, outside the coupon schedule (for example, a fund's monthly income),
+use distribute. `fundAmount` is in whole cNGN, shared among holders by balance:
+
+```bash
+curl -X POST https://api.convexity.tools/v1/tokens/yield/distribute \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: d7e3-distribute-2027-01" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "fundAmount": 500000,
+    "pushYield": false,
+    "reclaimAfter": 2592000,
+    "memo": "January 2027 income"
+  }'
+```
+
+`pushYield` is optional here and defaults to `false`. `reclaimAfter` must be whole seconds. A token
+with no investors returns `NO_TOKEN_HOLDERS`.
+
+## Let investors claim
+
+When a payout used `pushYield: false`, each investor claims their share from a snapshot. The
+investor's wallet must be one of your project's wallets. Name it by `investorAddressIndex`, its
+[Wallet API](/guides/wallet/overview#create-wallets) address index:
+
+```bash
+curl -X POST https://api.convexity.tools/v1/tokens/yield/claim \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 4b19-claim-inv17-snap2" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "investorAddressIndex": 3,
+    "snapshotId": 2
+  }'
+```
+
+| Code | Meaning |
+|------|---------|
+| `INVALID_INVESTOR_WALLET` | No wallet with that address index in your project. |
+| `NOT_TOKEN_INVESTOR` | The wallet isn't a registered investor of this token. |
+| `NOTHING_TO_CLAIM` | The share is already claimed, or the wallet held nothing at the snapshot. |
+| `SNAPSHOT_ALREADY_RECLAIMED` | The issuer took the unclaimed funds back. |
+
+### Check what an investor is owed
+
+Read one wallet's position across up to 100 snapshots at once:
+
+```bash
+curl "https://api.convexity.tools/v1/tokens/yield/positions?tokenId=6a1f0c2e9b3d4e5f6a7b8c9d&chainId=84532&walletAddress=0x1111111111111111111111111111111111111111&snapshotIds=1,2,3" \
+  -H "Authorization: Bearer <access_token>"
+```
+
+Each position has a `settlement` of `PAID`, `UNCLAIMED`, or `RECLAIMED`, plus `entitledAmount`,
+`paidAmount`, `pendingAmount`, and `reclaimDeadline`. Amounts are cNGN base units (6 decimals), so
+`1500000` is 1.5 cNGN. A snapshot that doesn't exist comes back with an `error` in its own entry,
+and the rest still return.
+
+## Reclaim unclaimed yield
+
+Once a snapshot's reclaim deadline (payout time plus `reclaimAfter`) has passed, take its unclaimed
+funds back to your token admin wallet. Investors can't claim from it afterwards.
+
+```bash
+curl -X POST https://api.convexity.tools/v1/tokens/yield/reclaim \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 88f0-reclaim-snap2" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "snapshotId": 2
+  }'
+```
+
+It fails with `RECLAIM_DEADLINE_NOT_REACHED` (the message gives the deadline),
+`SNAPSHOT_ALREADY_RECLAIMED`, or `NOTHING_TO_RECLAIM`.
+
+## Change the annual rate
+
+The annual rate is the only bond term you can change after creation. Coupons from then on use the
+new rate:
+
+```bash
+curl -X PATCH https://api.convexity.tools/v1/tokens/yield \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 1d6c-rate-13" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "annualRate": 13
+  }'
+```
+
+A defaulted bond returns `BOND_DEFAULTED`.
+
+## Redeem principal at maturity
+
+At maturity, you repay each holder `faceValuePerToken` for every token they hold, in cNGN. Their
+tokens are redeemed, and once every holder is paid, the bond closes.
+
+1. Work out the total principal: investor-held supply times `faceValuePerToken`.
+2. Deposit that much cNGN to the **token contract address**. That's the token's `contractAddress`
+   from [Get token](/api-reference/tokenization/get-token), not your token admin wallet.
+3. Call redeem:
+
+```bash
+curl -X POST https://api.convexity.tools/v1/tokens/yield/redeem \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 3e5a-redeem-bond27" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532"
+  }'
+```
+
+Tokens you still hold as the issuer are burned without a payout. Holders are paid in batches. If a
+batch fails, the error says how many completed. Call redeem again with a new `Idempotency-Key`:
+holders already paid are skipped, so it picks up where it stopped.
+
+| Code | Meaning |
+|------|---------|
+| `TOKEN_NOT_MATURED` | The maturity date hasn't arrived. |
+| `INSUFFICIENT_PRINCIPAL_BALANCE` | The contract holds less than the total principal. The message gives the amount and address. |
+| `REDEMPTION_BATCH_FAILED` | Some holders weren't paid. Retry. |
+| `TREASURY_BURN_FAILED`, `BOND_SEAL_FAILED` | A final step failed. Retry to close the bond. |
+
+## Track payouts
+
+Each payout returns an `operationRef`. Look it up with
+[Get transaction](/api-reference/tokenization/get-transaction). Payouts appear as `SNAPSHOT`
+transactions, claims as `CLAIM`, reclaims as `RECLAIM`, and redemptions as `REDEEM`. See
+[Track operations](/guides/tokenization/overview#track-operations).

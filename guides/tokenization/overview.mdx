@@ -1,0 +1,325 @@
+---
+title: Issue and manage tokens
+description: "Create a tokenized asset, register investor wallets, then mint, transfer, and burn units, and track every operation."
+icon: coins
+---
+
+The **Tokenization** API turns a real-world asset into a token on-chain. One request deploys the
+whole contract suite: the token, an investor registry, compliance rules, and, for yield-bearing
+assets, a yield distributor and bond terms. You don't write or deploy any smart contracts.
+
+This page covers the token lifecycle. For coupons, yield, and principal, see
+[Yield, coupons, and redemption](/guides/tokenization/yield).
+
+## How it fits together
+
+1. [Create a token](#create-a-token) with its compliance rules (and bond terms, for a bond).
+2. [Register each investor wallet](#register-investor-wallets) that may hold it.
+3. [Mint](#mint-tokens) units to registered wallets.
+4. [Transfer](#transfer-tokens) and [burn](#burn-tokens) units as the asset changes hands.
+5. [Track operations](#track-operations) and [read holders and balances](#read-holders-and-balances).
+
+Only registered wallets can receive the token, and the contract blocks any move that breaks your
+compliance rules, so steps 2 and 3 always go in that order.
+
+## Before you start
+
+You need:
+
+- An [access token](/getting-started/authentication) for your project.
+- A Tokenization plan. See [Plan limits](#plan-limits).
+- The capability for each operation. The
+  [Tokenization overview](/api-reference/tokenization/overview#capabilities) lists them. Forced
+  transfers also need `token.forced-transfer`, and reclaiming yield needs `token.yield.reclaim`.
+
+Every `POST` and `PATCH` needs a unique `Idempotency-Key` header, so a retry never runs twice. See
+[Idempotency](/getting-started/conventions#idempotency).
+
+<Tip>
+  Build on Base Sepolia (`chainId: "84532"`) first. Base mainnet is `chainId: "8453"`.
+</Tip>
+
+### Your token admin wallet
+
+The first time your project uses a chain, the API creates a **token admin wallet** for it. This
+wallet deploys your contracts, signs every operation, and pays out yield. Its address comes back as
+`tokenAdmin` when you create a token. You don't fund it with gas, but you do fund it with cNGN
+before you pay yield (see [Fund payouts](/guides/tokenization/yield#fund-payouts)).
+
+## Create a token
+
+Send the token's details to [Create token](/api-reference/tokenization/create-token):
+
+<CodeGroup>
+```bash Asset token
+curl -X POST https://api.convexity.tools/v1/tokens \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 6f1c2a9e-create-mmf" \
+  -d '{
+    "ticker": "MMF1",
+    "name": "Lagos Money Market Fund",
+    "chainId": "84532",
+    "price": 1000,
+    "decimals": 18,
+    "assetClass": "MONEY_MARKET",
+    "tokenType": "ASSET",
+    "maxShareholders": 500,
+    "maxTokensPerInvestor": 100000,
+    "lockUpDuration": 0
+  }'
+```
+
+```bash Yield-bearing bond
+curl -X POST https://api.convexity.tools/v1/tokens \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 0b7d33f4-create-bond" \
+  -d '{
+    "ticker": "BOND27",
+    "name": "2027 Infrastructure Bond",
+    "chainId": "84532",
+    "price": 1000,
+    "assetClass": "FIXED_INCOME",
+    "tokenType": "YIELD_BEARING",
+    "maxShareholders": 1000,
+    "maxTokensPerInvestor": 50000,
+    "lockUpDuration": 2592000,
+    "yieldParams": {
+      "annualRate": 12.5,
+      "maturityDate": "2027-12-31T00:00:00Z",
+      "firstCouponDate": "2027-03-31T00:00:00Z",
+      "couponInterval": 90,
+      "dayCount": "ACT_365",
+      "faceValuePerToken": 1000,
+      "gracePeriod": 604800,
+      "callable": false
+    }
+  }'
+```
+</CodeGroup>
+
+The response comes back with `status: "PENDING"`. Deployment finishes on-chain, and then the token
+turns `ACTIVE`:
+
+```json
+{
+  "status": true,
+  "message": "Token created successfully",
+  "data": {
+    "id": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "status": "PENDING",
+    "operationRef": "deploy_01JX4Q7M2N8P",
+    "tokenAdmin": "0x9A3c5E1b7D2f4a6C8e0B1d3F5a7C9e1B3d5F7a9C",
+    "txHash": "0x4e2f...9a1c"
+  }
+}
+```
+
+Poll [Get token](/api-reference/tokenization/get-token) until `status` is `ACTIVE` before you
+register wallets or mint.
+
+### Token fields
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `ticker` | Yes | Symbol, up to 10 characters. Must be unique for your project on that chain. |
+| `name` | Yes | Full token name. |
+| `chainId` | Yes | `"84532"` (Base Sepolia) or `"8453"` (Base). |
+| `price` | Yes | Issue price per token, in fiat major units. |
+| `decimals` | No | 1 to 18. |
+| `assetClass` | Yes | `FIXED_INCOME`, `MONEY_MARKET`, `REAL_ESTATE`, `COMMODITY`, `EQUITY`, or `LOYALTY_VOUCHER`. |
+| `tokenType` | Yes | `ASSET`, or `YIELD_BEARING` for a token that pays yield. |
+| `maxShareholders` | Yes | Most wallets that may hold the token at once. |
+| `maxTokensPerInvestor` | Yes | Most units one wallet may hold. |
+| `lockUpDuration` | Yes | Seconds a wallet must hold newly received units before it can move them. `0` for none. |
+| `yieldParams` | For `YIELD_BEARING` | Bond terms. See below. |
+
+### Yield parameters
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `annualRate` | Yes | Annual rate as a percentage, above 0 and up to 100, with at most 2 decimal places (e.g. `12.5`). |
+| `maturityDate` | Yes | When the bond matures. Must be in the future. |
+| `firstCouponDate` | Yes | First coupon date. Must be in the future and before `maturityDate`. |
+| `couponInterval` | Yes | Days between coupons (e.g. `90` for quarterly). |
+| `dayCount` | Yes | Day-count convention: `ACT_365`, `ACT_360`, or `THIRTY_360`. |
+| `faceValuePerToken` | Yes | Face value of one token, in cNGN. Coupons and principal are calculated from it. |
+| `gracePeriod` | Yes | Seconds after a coupon date before an unpaid coupon puts the bond in default. |
+| `callable` | Yes | `true` if the bond can be called before maturity. |
+| `callDate` | No | Earliest call date. Must be before `maturityDate`. |
+| `earlyRedemptionFee` | No | Early redemption fee, in basis points. |
+
+<Warning>
+  Compliance rules and bond terms are written into the contracts at deployment. Check them before
+  you create the token; only the annual rate can change later.
+</Warning>
+
+## Register investor wallets
+
+A wallet must be registered for a token before it can receive or hold it. Register each investor
+with [Register wallet](/api-reference/tokenization/register-wallet):
+
+```bash
+curl -X POST https://api.convexity.tools/v1/tokens/register-wallet \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 2c8e-register-investor-17" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "walletAddress": "0x1111111111111111111111111111111111111111"
+  }'
+```
+
+Run your own investor checks (KYC, eligibility) before you register a wallet. The contract trusts
+every registered wallet.
+
+## Mint tokens
+
+Issue new units to a registered wallet with [Mint token](/api-reference/tokenization/mint-token).
+`amount` is in whole tokens:
+
+```bash
+curl -X POST https://api.convexity.tools/v1/tokens/mint \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 9d41-mint-investor-17" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "toAddress": "0x1111111111111111111111111111111111111111",
+    "amount": 250,
+    "memo": "Subscription #4471"
+  }'
+```
+
+The API checks the mint before it sends it. It fails with:
+
+- `VALIDATION_IDENTITY_NOT_VERIFIED` if `toAddress` isn't registered.
+- `VALIDATION_COMPLIANCE_NOT_TRANSFER` if it would break a compliance rule, such as
+  `maxShareholders` or `maxTokensPerInvestor`.
+
+## Transfer tokens
+
+[Transfer token](/api-reference/tokenization/transfer-token) moves units out of one of your
+project's own wallets. Name the sender by its `fromAddressIndex`: the address index the
+[Wallet API](/guides/wallet/overview#create-wallets) returned when you created it.
+
+```bash
+curl -X POST https://api.convexity.tools/v1/tokens/transfer \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 51aa-transfer-0042" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "fromAddressIndex": 3,
+    "toAddress": "0x2222222222222222222222222222222222222222",
+    "amount": 40
+  }'
+```
+
+The recipient must be registered, and the sender needs enough units outside their lock-up. A
+transfer fails with `INSUFFICIENT_BALANCE`, `INVALID_SELF_TRANSFER` (same sender and recipient), or
+`VALIDATION_COMPLIANCE_NOT_TRANSFER` (for example, units still in their lock-up).
+
+### Forced transfer
+
+`POST /v1/tokens/forced-transfer` lets you, as the issuer, move units between any two addresses,
+for example to recover a lost wallet or carry out a court order. It needs the
+`token.forced-transfer` capability. Both addresses must be valid EVM addresses, and the recipient
+must be registered:
+
+```json
+{
+  "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+  "chainId": "84532",
+  "fromAddress": "0x1111111111111111111111111111111111111111",
+  "toAddress": "0x3333333333333333333333333333333333333333",
+  "amount": 250,
+  "memo": "Recovery case 2026-114"
+}
+```
+
+## Burn tokens
+
+[Burn token](/api-reference/tokenization/burn-token) removes units from a holder's wallet, for
+example when an investor exits:
+
+```bash
+curl -X POST https://api.convexity.tools/v1/tokens/burn \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: 7e02-burn-investor-17" \
+  -d '{
+    "tokenId": "6a1f0c2e9b3d4e5f6a7b8c9d",
+    "chainId": "84532",
+    "fromAddress": "0x1111111111111111111111111111111111111111",
+    "amount": 50,
+    "memo": "Redemption request #88"
+  }'
+```
+
+## Track operations
+
+Mints, burns, transfers, deployments, and payouts run on-chain. Each response carries an
+`operationRef`. Look it up with
+[Get transaction](/api-reference/tokenization/get-transaction):
+
+```bash
+curl https://api.convexity.tools/v1/tokens/transactions/mint_01JX4R2K7T9W \
+  -H "Authorization: Bearer <access_token>"
+```
+
+A transaction moves from `PENDING` to `CONFIRMED`, or to `FAILED`. Its `type` is one of `DEPLOY`,
+`MINT`, `BURN`, `TRANSFER`, `FORCED_TRANSFER`, `SNAPSHOT` (a yield or coupon payout), `CLAIM`,
+`RECLAIM`, or `REDEEM`. To list them, use
+[List transactions](/api-reference/tokenization/list-transactions).
+
+## Read holders and balances
+
+| Endpoint | Returns |
+|----------|---------|
+| [`GET /v1/tokens`](/api-reference/tokenization/list-tokens) | Your project's tokens. Paged with `page` and `pageSize` (at most 100). |
+| [`GET /v1/tokens/{id}`](/api-reference/tokenization/get-token) | One token, with its per-chain contract addresses. |
+| [`GET /v1/tokens/holders`](/api-reference/tokenization/token-holders) | Holders and their balances. Filter by `tokenId`, `chainId`, or `walletAddress`. |
+| `GET /v1/tokens/balance?tokenId=&chainId=&walletAddress=` | One wallet's live on-chain balance of a token. |
+
+## Token status
+
+| Status | Meaning |
+|--------|---------|
+| `PENDING` | The contracts are deploying. Wait before you mint. |
+| `ACTIVE` | Ready for every operation. |
+| `PAUSED` | Mints, burns, transfers, and payouts are refused (`TOKEN_PAUSED`). |
+| `RETIRED` | Permanently closed. Every operation is refused (`TOKEN_RETIRED`). |
+
+## Plan limits
+
+Your plan caps how many tokens you can deploy and how many operations you can run each month.
+Going over returns `429`.
+
+| Plan | Tokens deployed | Mints a month | Burns a month | Transfers a month |
+|------|-----------------|---------------|---------------|-------------------|
+| Free | 3 | 50 | 50 | 100 |
+| Starter | 10 | 500 | 500 | 1,000 |
+| Pro | 50 | 5,000 | 5,000 | 20,000 |
+| Enterprise | Unlimited | Unlimited | Unlimited | Unlimited |
+
+Forced transfers count toward transfers. Wallet registration, payouts, and reads aren't metered.
+
+## Common errors
+
+| Code | What to do |
+|------|------------|
+| `DUPLICATE_TICKER` | Pick another ticker; this one is already used on that chain. |
+| `VALIDATION_MISSING_YIELD_PARAMS` | Add `yieldParams` for a `YIELD_BEARING` token. |
+| `TOKEN_NOT_DEPLOYED` | Wait for the token to turn `ACTIVE`. |
+| `VALIDATION_IDENTITY_NOT_VERIFIED` | [Register the wallet](#register-investor-wallets) first. |
+| `VALIDATION_COMPLIANCE_NOT_TRANSFER` | The move breaks a compliance rule or a lock-up. |
+| `INSUFFICIENT_BALANCE` | The sender doesn't hold enough units. |
+| `NOT_FOUND_TOKEN` | Check `tokenId` and `chainId`; tokens are scoped to your project. |
+
+For the error format, see [Errors](/getting-started/errors).
