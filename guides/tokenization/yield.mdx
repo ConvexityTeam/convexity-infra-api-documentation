@@ -40,7 +40,7 @@ Coupons and yield are paid from your **token admin wallet**, the `tokenAdmin` ad
 you created the token. Send it enough cNGN before each payout, then check its balance:
 
 ```bash
-curl "https://api.convexity.tools/v1/tokens/payout-balance?chainId=84532&walletAddress=0x9A3c5E1b7D2f4a6C8e0B1d3F5a7C9e1B3d5F7a9C" \
+curl "https://gateway.cngn.exchange/v1/tokens/payout-balance?chainId=84532&walletAddress=0x9A3c5E1b7D2f4a6C8e0B1d3F5a7C9e1B3d5F7a9C" \
   -H "Authorization: Bearer <access_token>"
 ```
 
@@ -69,7 +69,7 @@ Coupons follow the bond terms you set at creation: `annualRate`, `couponInterval
 First, check whether a coupon is due:
 
 ```bash
-curl "https://api.convexity.tools/v1/tokens/yield/next-coupon?tokenId=6a1f0c2e9b3d4e5f6a7b8c9d&chainId=84532" \
+curl "https://gateway.cngn.exchange/v1/tokens/yield/next-coupon?tokenId=6a1f0c2e9b3d4e5f6a7b8c9d&chainId=84532" \
   -H "Authorization: Bearer <access_token>"
 ```
 
@@ -104,7 +104,7 @@ When it's due, fund the wallet with at least `couponPerToken` times the supply i
 then pay it:
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/tokens/yield/pay-coupon \
+curl -X POST https://gateway.cngn.exchange/v1/tokens/yield/pay-coupon \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: c0a1-coupon-2027Q1" \
@@ -138,7 +138,7 @@ To pay an amount you choose, outside the coupon schedule (for example, a fund's 
 use distribute. `fundAmount` is in whole cNGN, shared among holders by balance:
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/tokens/yield/distribute \
+curl -X POST https://gateway.cngn.exchange/v1/tokens/yield/distribute \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: d7e3-distribute-2027-01" \
@@ -162,7 +162,7 @@ investor's wallet must be one of your project's wallets. Name it by `investorAdd
 [Wallet API](/guides/wallet/overview#create-wallets) address index:
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/tokens/yield/claim \
+curl -X POST https://gateway.cngn.exchange/v1/tokens/yield/claim \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 4b19-claim-inv17-snap2" \
@@ -186,7 +186,7 @@ curl -X POST https://api.convexity.tools/v1/tokens/yield/claim \
 Read one wallet's position across up to 100 snapshots at once:
 
 ```bash
-curl "https://api.convexity.tools/v1/tokens/yield/positions?tokenId=6a1f0c2e9b3d4e5f6a7b8c9d&chainId=84532&walletAddress=0x1111111111111111111111111111111111111111&snapshotIds=1,2,3" \
+curl "https://gateway.cngn.exchange/v1/tokens/yield/positions?tokenId=6a1f0c2e9b3d4e5f6a7b8c9d&chainId=84532&walletAddress=0x1111111111111111111111111111111111111111&snapshotIds=1,2,3" \
   -H "Authorization: Bearer <access_token>"
 ```
 
@@ -201,7 +201,7 @@ Once a snapshot's reclaim deadline (payout time plus `reclaimAfter`) has passed,
 funds back to your token admin wallet. Investors can't claim from it afterwards.
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/tokens/yield/reclaim \
+curl -X POST https://gateway.cngn.exchange/v1/tokens/yield/reclaim \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 88f0-reclaim-snap2" \
@@ -221,7 +221,7 @@ The annual rate is the only bond term you can change after creation. Coupons fro
 new rate:
 
 ```bash
-curl -X PATCH https://api.convexity.tools/v1/tokens/yield \
+curl -X PATCH https://gateway.cngn.exchange/v1/tokens/yield \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 1d6c-rate-13" \
@@ -245,7 +245,7 @@ tokens are redeemed, and once every holder is paid, the bond closes.
 3. Call redeem:
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/tokens/yield/redeem \
+curl -X POST https://gateway.cngn.exchange/v1/tokens/yield/redeem \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 3e5a-redeem-bond27" \

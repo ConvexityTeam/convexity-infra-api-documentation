@@ -27,7 +27,7 @@ are no separate test and live keys.
 Send your API key as `client_secret` in the JSON body. No `Authorization` header is needed.
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/oauth/token \
+curl -X POST https://gateway.cngn.exchange/v1/oauth/token \
   -H "Content-Type: application/json" \
   -d '{
     "grant_type": "client_credentials",
@@ -72,7 +72,7 @@ expires instead of requesting one per call.
 Send the access token in the `Authorization` header on every request:
 
 ```bash
-curl https://api.convexity.tools/v1/products \
+curl https://gateway.cngn.exchange/v1/products \
   -H "Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6..." \
   -H "Accept: application/json"
 ```

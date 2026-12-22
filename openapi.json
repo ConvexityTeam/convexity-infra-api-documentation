@@ -12,7 +12,7 @@
   },
   "servers": [
     {
-      "url": "https://api.convexity.tools",
+      "url": "https://gateway.cngn.exchange",
       "description": "Production"
     }
   ],

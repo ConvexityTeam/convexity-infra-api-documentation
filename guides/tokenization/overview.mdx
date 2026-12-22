@@ -52,7 +52,7 @@ Send the token's details to [Create token](/api-reference/tokenization/create-to
 
 <CodeGroup>
 ```bash Asset token
-curl -X POST https://api.convexity.tools/v1/tokens \
+curl -X POST https://gateway.cngn.exchange/v1/tokens \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 6f1c2a9e-create-mmf" \
@@ -71,7 +71,7 @@ curl -X POST https://api.convexity.tools/v1/tokens \
 ```
 
 ```bash Yield-bearing bond
-curl -X POST https://api.convexity.tools/v1/tokens \
+curl -X POST https://gateway.cngn.exchange/v1/tokens \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 0b7d33f4-create-bond" \
@@ -162,7 +162,7 @@ A wallet must be registered for a token before it can receive or hold it. Regist
 with [Register wallet](/api-reference/tokenization/register-wallet):
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/tokens/register-wallet \
+curl -X POST https://gateway.cngn.exchange/v1/tokens/register-wallet \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 2c8e-register-investor-17" \
@@ -182,7 +182,7 @@ Issue new units to a registered wallet with [Mint token](/api-reference/tokeniza
 `amount` is in whole tokens:
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/tokens/mint \
+curl -X POST https://gateway.cngn.exchange/v1/tokens/mint \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 9d41-mint-investor-17" \
@@ -208,7 +208,7 @@ project's own wallets. Name the sender by its `fromAddressIndex`: the address in
 [Wallet API](/guides/wallet/overview#create-wallets) returned when you created it.
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/tokens/transfer \
+curl -X POST https://gateway.cngn.exchange/v1/tokens/transfer \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 51aa-transfer-0042" \
@@ -249,7 +249,7 @@ must be registered:
 example when an investor exits:
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/tokens/burn \
+curl -X POST https://gateway.cngn.exchange/v1/tokens/burn \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 7e02-burn-investor-17" \
@@ -269,7 +269,7 @@ Mints, burns, transfers, deployments, and payouts run on-chain. Each response ca
 [Get transaction](/api-reference/tokenization/get-transaction):
 
 ```bash
-curl https://api.convexity.tools/v1/tokens/transactions/mint_01JX4R2K7T9W \
+curl https://gateway.cngn.exchange/v1/tokens/transactions/mint_01JX4R2K7T9W \
   -H "Authorization: Bearer <access_token>"
 ```
 

@@ -18,7 +18,7 @@ The examples use `curl`, but any HTTP client works.
     Call the token endpoint with your key:
 
     ```bash
-    curl -X POST https://api.convexity.tools/v1/oauth/token \
+    curl -X POST https://gateway.cngn.exchange/v1/oauth/token \
       -H "Content-Type: application/json" \
       -d '{
         "grant_type": "client_credentials",
@@ -35,7 +35,7 @@ The examples use `curl`, but any HTTP client works.
     List the plans available to your project:
 
     ```bash
-    curl https://api.convexity.tools/v1/subscriptions/plans \
+    curl https://gateway.cngn.exchange/v1/subscriptions/plans \
       -H "Authorization: Bearer <access_token>"
     ```
 
@@ -48,7 +48,7 @@ The examples use `curl`, but any HTTP client works.
     previous step as `planId`:
 
     ```bash
-    curl -X POST https://api.convexity.tools/v1/payments/subscribe \
+    curl -X POST https://gateway.cngn.exchange/v1/payments/subscribe \
       -H "Authorization: Bearer <access_token>" \
       -H "Content-Type: application/json" \
       -d '{

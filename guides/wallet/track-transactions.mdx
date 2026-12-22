@@ -159,7 +159,7 @@ Take `data.id` from the `202` response and call
 `status` is `COMPLETED` or `FAILED`:
 
 ```bash
-curl https://api.convexity.tools/v1/wallet/transaction/9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9 \
+curl https://gateway.cngn.exchange/v1/wallet/transaction/9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9 \
   -H "Authorization: Bearer <access_token>"
 ```
 
@@ -167,7 +167,7 @@ To see several at once, filter the
 [transaction history](/api-reference/wallet/get-transaction-history):
 
 ```bash
-curl "https://api.convexity.tools/v1/wallet/transaction/history?chainType=SOLANA&status=FAILED&limit=20&offset=0" \
+curl "https://gateway.cngn.exchange/v1/wallet/transaction/history?chainType=SOLANA&status=FAILED&limit=20&offset=0" \
   -H "Authorization: Bearer <access_token>"
 ```
 

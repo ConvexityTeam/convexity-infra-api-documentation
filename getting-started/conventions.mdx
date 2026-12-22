@@ -9,7 +9,7 @@ These rules apply to every service. Where services differ, this page says so.
 ## Base URL
 
 ```text
-https://api.convexity.tools
+https://gateway.cngn.exchange
 ```
 
 All paths start with `/v1`. Request and response bodies are JSON, so send
@@ -159,7 +159,7 @@ return `400` without one:
 Generate a new UUID for each operation:
 
 ```bash
-curl -X POST https://api.convexity.tools/v1/wallet/transaction \
+curl -X POST https://gateway.cngn.exchange/v1/wallet/transaction \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: 0c1d2e3f-4a5b-6c7d-8e9f-001122334455" \
