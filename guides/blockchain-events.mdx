@@ -1,0 +1,303 @@
+---
+title: Track on-chain events
+description: "Watch a contract or wallet on any supported chain, choose the events you care about, and receive each one at your webhook."
+icon: tower-broadcast
+---
+
+**Blockchain Events** watches the contracts and wallets you choose, decodes their events, and
+sends each one to your webhook as a signed `POST` request. You don't run a node, poll an RPC, or
+decode logs yourself.
+
+This page covers setting up and managing what you watch. For the payload and signature checks,
+see [Blockchain Events webhooks](/guides/indexer-webhooks).
+
+## How it fits together
+
+1. [Pick the events](#pick-your-events) you want from the event catalog.
+2. [Create a subscription](#create-a-subscription) for one address on one network, and store the
+   signing secret it returns.
+3. [Receive events](#receive-events) at your webhook and verify each signature.
+4. [Manage the subscription](#manage-subscriptions): pause it, change its events or URL, rotate
+   its secret, or delete it.
+
+A subscription is one address on one network. To watch a second contract, or the same contract
+on another chain, create another subscription.
+
+## Before you start
+
+You need:
+
+- An [access token](/getting-started/authentication) for your project.
+- A Blockchain Events plan. See [Plan limits](#plan-limits).
+- The `indexer.subscribe.evm` capability. It covers every Blockchain Events endpoint on every
+  network, Solana included.
+- A webhook endpoint that accepts `POST` requests from the internet and answers within 10 seconds.
+
+## Supported networks
+
+| `network` | Chain | Native coin |
+|-----------|-------|-------------|
+| `ETH` | Ethereum | ETH |
+| `BASE` | Base | ETH |
+| `BSC` | BNB Smart Chain | BNB |
+| `POL` | Polygon | POL |
+| `ATC` | Asset Chain | RWA |
+| `SOL` | Solana | SOL |
+
+`ETH`, `BASE`, `BSC`, `POL`, and `ATC` are EVM chains and share one event catalog. Solana works
+differently; see [Solana](#solana).
+
+## Pick your events
+
+Each event has a **key**, such as `transfer`, that you pass when you subscribe. List the keys
+with [List event catalog](/api-reference/indexer/list-event-catalog):
+
+```bash
+curl "https://gateway.cngn.exchange/v1/indexer/events?family=EVM" \
+  -H "Authorization: Bearer <access_token>"
+```
+
+```json
+{
+  "status": true,
+  "message": "Event catalog",
+  "data": [
+    {
+      "key": "transfer",
+      "family": "EVM",
+      "kind": "ONCHAIN",
+      "label": "ERC-20 Transfer",
+      "signature": "Transfer(address,address,uint256)"
+    },
+    {
+      "key": "mint",
+      "family": "EVM",
+      "kind": "DERIVED",
+      "label": "Token mint (Transfer from 0x0)"
+    }
+  ]
+}
+```
+
+`family` is `EVM` or `SOL`; leave it out to list both. The catalog can grow without a release,
+so read it from the API rather than hard-coding the list below.
+
+`kind` tells you where an event comes from:
+
+| `kind` | Meaning |
+|--------|---------|
+| `ONCHAIN` | A log the contract emits, decoded with its ABI. |
+| `DERIVED` | An `ONCHAIN` event that matches a rule. `mint` is a `transfer` from the zero address; `burn` is a `transfer` to it. |
+| `NATIVE` | A native coin transfer (ETH, BNB, POL, RWA) to or from a wallet. It has no log, so it has no `signature`. |
+
+### Events at a glance
+
+| Group | Keys |
+|-------|------|
+| Token movement | `transfer`, `mint`, `burn`, `approval` |
+| Native coin | `native_transfer` |
+| Token factory | `factory.token_deployed` |
+| Security token | `security_token.address_frozen`, `security_token.tokens_frozen`, `security_token.tokens_unfrozen`, `security_token.principal_redeemed`, `security_token.recovery_success`, `security_token.identity_registry_added`, `security_token.compliance_added` |
+| Investor registry | `identity_registry.identity_registered`, `identity_registry.identity_removed`, `identity_registry.country_updated`, `identity_registry.investor_verified` |
+| Compliance rules | `compliance.max_shareholders_updated`, `compliance.max_tokens_per_investor_updated`, `compliance.lockup_duration_updated`, `compliance.country_blocked`, `compliance.country_unblocked` |
+| Yield | `yield.snapshot_created`, `yield.scheduled_coupon_created`, `yield.yield_deposited`, `yield.dividend_claimed`, `yield.dividend_pushed`, `yield.investor_skipped`, `yield.unclaimed_reclaimed` |
+| Bond | `bond.consumers_bound`, `bond.coupon_advanced`, `bond.defaulted`, `bond.principal_repaid`, `bond.rate_changed`, `bond.terms_sealed` |
+
+The security token, registry, compliance, yield, and bond events come from contracts that
+[Tokenization](/guides/tokenization/overview) deploys. Subscribe to the address of the contract
+that emits them.
+
+## Create a subscription
+
+Send the network, the address to watch, your webhook URL, and the event keys to
+[Create subscription](/api-reference/indexer/create-subscription):
+
+<CodeGroup>
+```bash Watch a token contract
+curl -X POST https://gateway.cngn.exchange/v1/indexer/subscriptions \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "network": "BASE",
+    "contractAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "webhookUrl": "https://example.com/webhooks/blockchain-events",
+    "events": ["transfer", "mint", "burn"]
+  }'
+```
+
+```bash Watch a wallet's native coin
+curl -X POST https://gateway.cngn.exchange/v1/indexer/subscriptions \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "network": "BSC",
+    "contractAddress": "0x1111111111111111111111111111111111111111",
+    "webhookUrl": "https://example.com/webhooks/blockchain-events",
+    "events": ["native_transfer"]
+  }'
+```
+</CodeGroup>
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `network` | Yes | One of the [supported networks](#supported-networks). |
+| `contractAddress` | Yes | The contract to watch. For `native_transfer`, the wallet to watch. Stored in lowercase. |
+| `webhookUrl` | Yes | Where events are sent. |
+| `events` | No | Catalog keys to receive. Defaults to `["transfer"]`. Every key must exist in the catalog for the network's family. |
+
+The response returns the subscription with its signing secret:
+
+```json
+{
+  "status": true,
+  "message": "Indexer subscription created",
+  "data": {
+    "id": "6a171d8571dd1e1496b3f290",
+    "projectId": "proj_8c21",
+    "network": "BASE",
+    "contractAddress": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    "webhookUrl": "https://example.com/webhooks/blockchain-events",
+    "events": ["transfer", "mint", "burn"],
+    "status": "active",
+    "deliveredCount": 0,
+    "failedCount": 0,
+    "createdAt": "2026-12-23T10:30:00.000Z",
+    "updatedAt": "2026-12-23T10:30:00.000Z",
+    "signingSecret": "whsec_4f9a0c3e...",
+    "secretWarning": "Store this signing secret securely; it will not be shown again. Use it to verify the X-Indexer-Signature header."
+  }
+}
+```
+
+<Warning>
+  `signingSecret` appears only in this response and when you
+  [rotate it](#rotate-the-signing-secret). Store it in your secret manager now. You need it to
+  verify every event.
+</Warning>
+
+Delivery starts with new blocks after you subscribe. Events from earlier blocks aren't sent.
+
+### Native coin transfers
+
+A `native_transfer` subscription watches a wallet, not a contract. You get an event whenever the
+wallet sends or receives the chain's native coin in a successful transaction. A transfer between
+two wallets you watch reaches both subscriptions.
+
+To watch both a wallet's native coin and a token it holds, create two subscriptions: one on the
+wallet with `native_transfer`, and one on the token contract with `transfer`.
+
+### Solana
+
+On Solana, set `contractAddress` to the **program ID** to watch. Every Solana event arrives as a
+`transfer`: native SOL moves and SPL token transfers in transactions that call the program. The
+`mint` field tells you which token moved (`SOL` for native SOL).
+
+The EVM catalog keys don't apply on Solana. Solana events are sent once their transaction is
+`finalized`.
+
+## Receive events
+
+Each event is a JSON `POST` with an `X-Indexer-Signature` header:
+
+```json
+{
+  "id": "0x9c3eab12...d41a0000:7",
+  "network": "BASE",
+  "contractAddress": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+  "eventType": "transfer",
+  "transactionHash": "0x9c3eab12...d41a0000",
+  "blockNumber": 18234567,
+  "from": "0x1111111111111111111111111111111111111111",
+  "to": "0x2222222222222222222222222222222222222222",
+  "amount": "1.5",
+  "status": "success",
+  "timestamp": 1781773262000,
+  "decoded": { "from": "0x1111...", "to": "0x2222...", "amount": "1500000" },
+  "subscriptionId": "6a171d8571dd1e1496b3f290"
+}
+```
+
+Before you act on an event:
+
+1. **Verify the signature.** The
+   [webhooks guide](/guides/indexer-webhooks#verifying-webhook-signatures) has the full check.
+2. **Answer fast.** Return a `2xx` within 10 seconds, then process the event in the background.
+3. **Drop duplicates by `id` and `eventType` together.** A retry repeats an event. A derived
+   event shares its base event's `id`: one mint you subscribed to as both `transfer` and `mint`
+   arrives twice, with the same `id` and different `eventType` values.
+4. **Read exact amounts from `decoded`.** See the warning below.
+
+<Warning>
+  `amount` is a display value, scaled with a fixed number of decimals per event (6 for
+  `transfer`). For a token with a different number of decimals, it's wrong. For exact amounts,
+  use the raw integer in `decoded` and the token's own `decimals`.
+</Warning>
+
+## Manage subscriptions
+
+These endpoints act only on subscriptions in your project.
+
+### List and inspect
+
+[List subscriptions](/api-reference/indexer/list-subscriptions) pages through your project's
+subscriptions (`page`, and `limit` up to 200). Deleted ones aren't returned.
+[Get subscription](/api-reference/indexer/get-subscription) returns one.
+
+Each subscription counts its deliveries, so you can spot a failing webhook:
+
+| Field | Meaning |
+|-------|---------|
+| `deliveredCount` | Events your webhook accepted. |
+| `failedCount` | Events that failed after every retry. |
+| `lastDeliveryAt` | Time of the last accepted event, or `null`. |
+
+### Pause, resume, or change it
+
+[Update subscription](/api-reference/indexer/update-subscription) changes `webhookUrl`, `events`,
+or `status`. Send only the fields you're changing:
+
+```bash
+curl -X PATCH https://gateway.cngn.exchange/v1/indexer/subscriptions/6a171d8571dd1e1496b3f290 \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{ "status": "paused" }'
+```
+
+- `"status": "paused"` stops deliveries. Events that happen during the pause are never sent.
+- `"status": "active"` starts them again with new blocks.
+- `events` replaces the whole list. Send every key you still want.
+
+You can't change `network` or `contractAddress`. Create a new subscription instead.
+
+### Rotate the signing secret
+
+[Rotate signing secret](/api-reference/indexer/rotate-signing-secret) issues a new
+`signingSecret` and replaces the old one straight away. Events signed after the rotation fail a
+check against the old secret, so update your webhook as soon as you rotate.
+
+### Delete it
+
+[Delete subscription](/api-reference/indexer/delete-subscription) stops deliveries for good and
+frees its place in your plan. You can't restore a deleted subscription.
+
+## Plan limits
+
+Your plan caps how many subscriptions your project can have:
+
+| Plan | Subscriptions |
+|------|---------------|
+| Free | 1 |
+| Pro | 25 |
+
+Paused subscriptions count toward the cap; deleted ones don't. At the cap, creating another
+subscription returns `429` with `Plan quota exceeded for indexer.subscription.active`. Delete a
+subscription or upgrade your plan to add more.
+
+## Errors
+
+| Status | When |
+|--------|------|
+| `400` | A field is missing or invalid, a key isn't in the catalog (`Unknown event "…"`), a key belongs to the other chain family (`Event "…" is not available on SOL`), or the network isn't enabled on this deployment. |
+| `403` | Your plan doesn't grant `indexer.subscribe.evm`. |
+| `404` | The subscription doesn't exist, belongs to another project, or was deleted. |
+| `429` | You're at your plan's subscription cap, or sending requests too fast. |

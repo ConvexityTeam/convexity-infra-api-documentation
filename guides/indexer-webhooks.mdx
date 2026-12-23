@@ -6,8 +6,8 @@ icon: shield-check
 
 Blockchain Events watches the contracts you choose and sends each matching event to your
 webhook as a signed `POST` request. Start by
-[creating a subscription](/api-reference/indexer/create-subscription), then use this guide
-to handle what it sends.
+[setting up a subscription](/guides/blockchain-events), then use this guide to handle what
+it sends.
 
 ## Receiving events
 
@@ -23,27 +23,29 @@ Each event arrives as a JSON body with an `X-Indexer-Signature` header:
   "blockNumber": 18234567,
   "from": "0x1111111111111111111111111111111111111111",
   "to": "0x2222222222222222222222222222222222222222",
-  "amount": "1500000",
+  "amount": "1.5",
   "status": "success",
   "timestamp": 1781773262000,
-  "decoded": { "from": "0x1111...", "to": "0x2222...", "value": "1500000" },
+  "decoded": { "from": "0x1111...", "to": "0x2222...", "amount": "1500000" },
   "subscriptionId": "6a171d8571dd1e1496b3f290"
 }
 ```
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | `string` | Unique event ID (`txHash:logIndex`). Use it to ignore duplicates. |
+| `id` | `string` | Event ID (`txHash:logIndex`). A derived event (`mint`, `burn`) shares its base `transfer`'s `id`, so ignore duplicates by `id` and `eventType` together. |
 | `network` | `string` | Source network (e.g. `BASE`). |
 | `contractAddress` | `string` | Contract that emitted the event. |
 | `eventType` | `string` | Catalog key (e.g. `transfer`). |
 | `transactionHash` | `string` | Source transaction hash. |
 | `blockNumber` | `integer` | Block the event was included in. |
 | `from` / `to` | `string` | Event participants (for transfer-like events). |
-| `amount` | `string` | Token amount in the token's smallest unit. |
+| `amount` | `string` | Display amount, scaled with the event's fixed decimals (6 for `transfer`). For exact values, use the raw integer in `decoded`. |
 | `status` | `string` | Event status (e.g. `success`). |
 | `timestamp` | `integer` | Event time, epoch milliseconds. |
-| `decoded` | `object` | Decoded event fields, keyed by parameter name. |
+| `decoded` | `object` | Decoded event fields, keyed by parameter name. Integers are raw, unscaled strings. |
+| `mint` | `string` | Solana only: the token that moved (`SOL` for native SOL). |
+| `asset` | `string` | `native_transfer` only: the native coin (e.g. `BNB`). |
 | `subscriptionId` | `string` | Subscription that matched the event. |
 
 Fields that don't apply to an event are left out.

@@ -47,7 +47,11 @@
           },
           {
             "group": "Guides",
-            "pages": ["guides/fund-and-subscribe", "guides/indexer-webhooks"]
+            "pages": ["guides/fund-and-subscribe"]
+          },
+          {
+            "group": "Blockchain Events guides",
+            "pages": ["guides/blockchain-events", "guides/indexer-webhooks"]
           },
           {
             "group": "Wallet guides",
